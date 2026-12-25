@@ -12,10 +12,10 @@
     return [
       { name: '雨水', tds: 30, color: 'blue' },
       { name: '河水', tds: 200, color: 'cyan' },
-      { name: '饮用水上限', tds: 500, color: 'green' },
+      { name: '感官参考', tds: 500, color: 'green' },
       { name: '微咸水', tds: 3000, color: 'yellow' },
       { name: '海水', tds: 35000, color: 'orange' },
-      { name: 'RO 浓盐水', tds: 63400, color: 'red' }
+      { name: 'RO 浓水', tds: 63400, color: 'red' }
     ];
   }
 
@@ -65,11 +65,14 @@
     var minSe = core.minSeparationEnergy(Y);
     var feedPi = core.osmoticPressure(Cf, T);
     var feasible = flow.nd > 0;
-    /* Permeate output check: Q = J × membrane area; area derived from demand. */
-    var qPerm = bal.P;
+    // bal is the requested operating point used for the pressure check.
+    // This lumped teaching model gates production there. It does not solve
+    // for the partial recovery of a real multielement train at lower pressure.
+    var qPerm = feasible ? bal.P : 0;
+    var outlet = { P: qPerm, B: F - qPerm, Cp: feasible ? bal.Cp : null, Cb: feasible ? bal.Cb : Cf };
     return {
       bal: bal, flow: flow, energy: energy, minSe: minSe, feedPi: feedPi,
-      feasible: feasible, qPerm: qPerm,
+      feasible: feasible, qPerm: qPerm, outlet: outlet,
       tempC: T, pressure: P, recovery: Y, rejection: R, permeability: A, beta: beta,
       etaPump: etaPump, etaErd: etaErd, feed: F, feedTds: Cf
     };

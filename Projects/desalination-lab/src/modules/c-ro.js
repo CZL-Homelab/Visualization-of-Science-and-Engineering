@@ -10,36 +10,23 @@
     var st = Object.assign({}, DEFAULT);
     var stage = ctx.stage;
     var panel = ctx.panel;
+    var operatingPoint;
+    function operatingState() {
+      return sim.roStage({
+        pressure: st.pressure, recovery: st.recovery / 100, rejection: st.rejection / 100,
+        permeability: st.A, feed: 100
+      });
+    }
 
     /* ---------------- stage: membrane flow + pressure gauge ---------------- */
-    var wrap = ui.el('div');
-    wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;flex:1;min-height:0';
+    var wrap = ui.el('div', 'model-stack');
     var tabRow = ui.el('div', 'viewtabs');
-    var btn2d = ui.el('button'); btn2d.type = 'button'; btn2d.className = 'on'; btn2d.textContent = '2D 单段剖面';
-    var btn3d = ui.el('button'); btn3d.type = 'button'; btn3d.textContent = '3D 卷式膜元件';
-    tabRow.appendChild(btn2d); tabRow.appendChild(btn3d);
     var flowHost = ui.el('div', 'chart');
     flowHost.style.cssText = 'flex:1;min-height:200px';
     var gaugeHost = ui.el('div', 'chart');
     gaugeHost.style.cssText = 'flex:0 0 84px;height:84px;min-height:84px';
     var glHost = ui.el('div', 'chart');
-    glHost.style.cssText = 'flex:1;min-height:200px;display:none';
-    var gl3d = null;
-    function setMode(three) {
-      flowHost.style.display = three ? 'none' : '';
-      gaugeHost.style.display = three ? 'none' : '';
-      glHost.style.display = three ? '' : 'none';
-      if (three && !gl3d) gl3d = DL.gl.spiralRO(glHost, function () {
-        var r = sim.roStage({ pressure: st.pressure, recovery: st.recovery / 100, rejection: st.rejection / 100, permeability: st.A, feed: 100 });
-        return { flux: r.flow.flux, feasible: r.feasible, appliedBar: st.pressure, netPressure: r.flow.nd, recovery: st.recovery / 100 };
-      });
-      btn2d.className = three ? '' : 'on';
-      btn3d.className = three ? 'on' : '';
-      btn2d.setAttribute('aria-pressed', String(!three));
-      btn3d.setAttribute('aria-pressed', String(three));
-    }
-    btn2d.addEventListener('click', function () { setMode(false); });
-    btn3d.addEventListener('click', function () { setMode(true); });
+    var gl3d;
     wrap.appendChild(tabRow);
     wrap.appendChild(flowHost); wrap.appendChild(gaugeHost); wrap.appendChild(glHost);
     var note = ui.el('p', 'stage-note');
@@ -47,10 +34,7 @@
     stage.appendChild(wrap);
 
     function drawFlow(c2, w, h, p, api) {
-      var r = sim.roStage({
-        pressure: st.pressure, recovery: st.recovery / 100, rejection: st.rejection / 100,
-        permeability: st.A, feed: 100
-      });
+      var r = operatingPoint || operatingState();
       var midY = h / 2;
       var memX = w * 0.52;
       /* feed pipe */
@@ -65,21 +49,21 @@
         c2.fillText(sub, right ? x2 - 6 : x1 + 6, y + th / 2 + 14);
       }
       var feedFrac = 1;
-      var permFrac = r.bal.P / 100;
-      var brineFrac = r.bal.B / 100;
+      var permFrac = r.outlet.P / 100;
+      var brineFrac = r.outlet.B / 100;
       pipe(16, memX - 14, midY, feedFrac, p.orange, '进水 ' + ui.fmt.int(r.bal.F) + ' m³/h', 'TDS ' + ui.fmt.int(r.bal.F ? 35000 : 0) + ' mg/L', false);
       /* membrane */
       c2.strokeStyle = p.violet; c2.lineWidth = 4;
       c2.beginPath(); c2.moveTo(memX, midY - 52); c2.lineTo(memX, midY + 52); c2.stroke();
       /* permeate down-right, brine right */
-      pipe(memX + 14, w - 16, midY - 46, permFrac, p.cyan, '产水 ' + ui.fmt.num(r.bal.P, 0) + ' m³/h', 'TDS ' + ui.fmt.int(r.bal.Cp) + ' mg/L');
-      pipe(memX + 14, w - 16, midY + 46, brineFrac, p.red, '浓水 ' + ui.fmt.num(r.bal.B, 0) + ' m³/h', 'TDS ' + ui.fmt.int(r.bal.Cb) + ' mg/L');
+      pipe(memX + 14, w - 16, midY - 46, permFrac, r.feasible ? p.cyan : p.line, '产水 ' + ui.fmt.num(r.outlet.P, 0) + ' m³/h', r.feasible ? 'TDS ' + ui.fmt.int(r.outlet.Cp) + ' mg/L' : '无产水');
+      pipe(memX + 14, w - 16, midY + 46, brineFrac, p.red, '浓水 ' + ui.fmt.num(r.outlet.B, 0) + ' m³/h', 'TDS ' + ui.fmt.int(r.outlet.Cb) + ' mg/L');
       /* travelling flow dots inside each pipe */
       var tt = api && api.t ? api.t : 0;
       var sp = r.feasible ? 0.22 + r.flow.flux * 0.02 : 0.06;
       charts.flow(c2, [[16, midY], [memX - 14, midY]], tt, { color: '#ffffff', count: 9, speed: sp, r: 1.7, alpha: 0.55 });
-      charts.flow(c2, [[memX + 14, midY - 46], [w - 16, midY - 46]], tt, { color: '#ffffff', count: 7, speed: sp * (0.5 + r.bal.P / 100), r: 1.6, alpha: 0.6 });
-      charts.flow(c2, [[memX + 14, midY + 46], [w - 16, midY + 46]], tt, { color: '#ffffff', count: 7, speed: sp * (0.5 + r.bal.B / 100), r: 1.6, alpha: 0.6 });
+      if (r.feasible) charts.flow(c2, [[memX + 14, midY - 46], [w - 16, midY - 46]], tt, { color: '#ffffff', count: 7, speed: sp * (0.5 + r.outlet.P / 100), r: 1.6, alpha: 0.6 });
+      charts.flow(c2, [[memX + 14, midY + 46], [w - 16, midY + 46]], tt, { color: '#ffffff', count: 7, speed: sp * (0.5 + r.outlet.B / 100), r: 1.6, alpha: 0.6 });
       /* flux arrows through membrane */
       var flux = r.flow.flux;
       var n = Math.min(8, Math.max(0, Math.round(flux / 4)));
@@ -107,7 +91,7 @@
     gPress.appendChild(pCtl.el);
 
     var gRecovery = ui.section(panel, 'C2 · 回收率与截留率', 'BALANCE');
-    var yCtl = ui.slider({ label: '回收率 Y', min: 20, max: 70, step: 1, value: 45, unit: '%', hint: '海水 RO 常规 35–45%；再高会撞结垢阈值（模块 E）。', onInput: function (v) { st.recovery = v; sync(); } });
+    var yCtl = ui.slider({ label: '目标回收率 Y', min: 20, max: 70, step: 1, value: 45, unit: '%', hint: '海水 RO 常规 35–45%；再高会撞结垢阈值（模块 E）。', onInput: function (v) { st.recovery = v; sync(); } });
     var rCtl = ui.slider({ label: '截留率 R', min: 98.5, max: 99.9, step: 0.1, value: 99.3, unit: '%', onInput: function (v) { st.rejection = v; sync(); } });
     gRecovery.appendChild(yCtl.el); gRecovery.appendChild(rCtl.el);
     gRecovery.appendChild(ui.formula('质量守恒：F·C_f = P·C_p + B·C_b<br>C_b = (F·C_f − P·C_p) / B'));
@@ -132,33 +116,39 @@
     gMetrics.appendChild(quality);
 
     function sync() {
-      var r = sim.roStage({
-        pressure: st.pressure, recovery: st.recovery / 100, rejection: st.rejection / 100,
-        permeability: st.A, feed: 100
-      });
+      var r = operatingPoint = operatingState();
       m.set({
         nd: ui.fmt.num(r.flow.nd, 1) + ' bar',
         flux: ui.fmt.num(r.flow.flux, 1) + ' LMH',
-        perm: ui.fmt.int(r.bal.Cp) + ' mg/L',
-        brine: ui.fmt.int(r.bal.Cb) + ' mg/L',
-        se: ui.fmt.num(r.energy.net, 2) + ' kWh/m³',
+        perm: r.feasible ? ui.fmt.int(r.outlet.Cp) + ' mg/L' : '无产水',
+        brine: ui.fmt.int(r.outlet.Cb) + ' mg/L',
+        se: r.feasible ? ui.fmt.num(r.energy.net, 2) + ' kWh/m³' : '—',
         min: ui.fmt.num(r.minSe, 2) + ' kWh/m³'
-      }, { nd: r.feasible ? null : 'neg', se: r.energy.net > ref.energy.swro.hi ? 'neg' : null });
+      }, { nd: r.feasible ? null : 'neg', se: r.feasible && r.energy.net > ref.energy.swro.hi ? 'neg' : null });
       gauge.update({
         value: st.pressure, marker: r.flow.piBrine * 1.1,
         markerLabel: 'β·π_b ' + ui.fmt.num(r.flow.piBrine * 1.1, 1) + ' bar',
         valueLabel: '外加 ' + st.pressure + ' bar'
       });
       flowChart.redraw();
-      quality.innerHTML = r.bal.Cp <= 500
-        ? '产水 TDS <b>' + ui.fmt.int(r.bal.Cp) + ' mg/L</b>：达标（口感参考 500），但仍然<b>缺矿物质</b>，并网前必须再矿化（模块 G）。'
-        : '产水超标：截留率 ' + ui.fmt.num(st.rejection, 1) + '% 挡不住 ' + ui.fmt.int(r.bal.Cp) + ' mg/L——真实膜片老化、O 型圈泄漏就是这种画面。';
+      quality.innerHTML = !r.feasible
+        ? '目标工况不可达，本示意将产水量置零。此时无法计算产水盐度和单位产水能耗。'
+        : r.outlet.Cp <= 500
+        ? '产水 TDS <b>' + ui.fmt.int(r.outlet.Cp) + ' mg/L</b>：达标（口感参考 500），但仍然<b>缺矿物质</b>，并网前必须再矿化（模块 G）。'
+        : '产水超标：截留率 ' + ui.fmt.num(st.rejection, 1) + '% 挡不住 ' + ui.fmt.int(r.outlet.Cp) + ' mg/L——真实膜片老化、O 型圈泄漏就是这种画面。';
       note.textContent = r.feasible
-        ? '回收率 ' + st.recovery + '% 把浓水推到 ' + ui.fmt.int(r.bal.Cb) + ' mg/L，浓水侧渗透压升到 ' + ui.fmt.num(r.flow.piBrine, 1) + ' bar；净驱动压力只剩 ' + ui.fmt.num(r.flow.nd, 1) + ' bar——压力不是白给的。'
-        : '压力低于浓水侧渗透压：膜两侧净通量为零或倒流。把压力拉回 60 bar 以上。';
+        ? '回收率 ' + st.recovery + '% 把浓水推到 ' + ui.fmt.int(r.outlet.Cb) + ' mg/L，浓水侧渗透压升到 ' + ui.fmt.num(r.flow.piBrine, 1) + ' bar；净驱动压力只剩 ' + ui.fmt.num(r.flow.nd, 1) + ' bar——压力不是白给的。'
+        : '在目标回收率下，进水压力须高于 ' + ui.fmt.num(r.flow.piBrine * r.beta, 1) + ' bar。可降低目标回收率或提高压力。模型未求解较低压力下的部分回收。';
+      if (gl3d) gl3d.update();
     }
     sync();
-    setMode(true);
+    gl3d = window.CZLModel.switcher(tabRow, glHost, [flowHost, gaugeHost],
+      ['2D 单段剖面', '3D 卷式膜元件'], function (host) {
+        return DL.gl.spiralRO(host, function () {
+          var r = operatingPoint;
+          return { flux: r.flow.flux, feasible: r.feasible, appliedBar: st.pressure, netPressure: r.flow.nd, recovery: r.recovery, outlet: r.outlet };
+        });
+      }, [gPress, gRecovery]);
 
     return {
       apply: function (p) {

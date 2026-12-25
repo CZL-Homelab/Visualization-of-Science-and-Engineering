@@ -42,7 +42,7 @@
   }
 
   function mount(ctx) {
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = Object.assign({}, DEFAULT);
     var stage = ctx.stage, panel = ctx.panel;
     var book = sim.orderBook({ mid: BASE_MID, tick: TICK, depth: 5, seed: st.seed });
@@ -96,18 +96,22 @@
       var maxQ = 1;
       snap.asks.concat(snap.bids).forEach(function (lv) { maxQ = Math.max(maxQ, lv.qty); });
       var html = '<div class="d-lad-head"><span>档位</span><span>价格</span><span>数量</span><span>深度</span></div>';
+      function rowStart(price) {
+        return opt.interactive ? '<button type="button" data-price="' + price + '" ' : '<div ';
+      }
+      var rowEnd = opt.interactive ? '</button>' : '</div>';
       var i, lv, rank, hot, hit, fq;
       for (i = snap.asks.length - 1; i >= 0; i--) {
         lv = snap.asks[i]; rank = i + 1;
         hot = opt.hot && opt.hot.side === 'sell' && Math.abs(opt.hot.price - lv.price) < TICK / 2;
         hit = opt.hitPrice != null && Math.abs(opt.hitPrice - lv.price) < TICK / 2;
         fq = opt.fillByPrice ? (opt.fillByPrice[r2(lv.price)] || 0) : 0;
-        html += '<div class="d-lad-row ask' + (hot ? ' hot' : '') + (hit || fq ? ' hit' : '') + '">' +
+        html += rowStart(lv.price) + 'class="d-lad-row ask' + (hot ? ' hot' : '') + (hit || fq ? ' hit' : '') + '">' +
           '<span class="n">卖' + (CN_NAME[rank] || rank) + '</span>' +
           '<span class="p">' + ui.fmt.price(lv.price) + '</span>' +
           '<span class="q">' + ui.fmt.int(lv.qty) + (fq ? '<em class="d-filled">−' + ui.fmt.int(fq) + '</em>' : '') + '</span>' +
           '<span class="d-lad-bar"><em style="width:' + Math.max(2, lv.qty / maxQ * 100) + '%"></em></span>' +
-          '</div>';
+          rowEnd;
       }
       if (!opt.askOnly) {
         html += '<div class="d-spread-row"><span>买一 ' + (snap.bids[0] ? ui.fmt.price(snap.bids[0].price) : '—') +
@@ -117,12 +121,12 @@
           rank = j + 1;
           hot = opt.hot && opt.hot.side === 'buy' && Math.abs(opt.hot.price - lv2.price) < TICK / 2;
           hit = opt.hitPrice != null && Math.abs(opt.hitPrice - lv2.price) < TICK / 2;
-          html += '<div class="d-lad-row bid' + (hot ? ' hot' : '') + (hit ? ' hit' : '') + '">' +
+          html += rowStart(lv2.price) + 'class="d-lad-row bid' + (hot ? ' hot' : '') + (hit ? ' hit' : '') + '">' +
             '<span class="n">买' + (CN_NAME[rank] || rank) + '</span>' +
             '<span class="p">' + ui.fmt.price(lv2.price) + '</span>' +
             '<span class="q">' + ui.fmt.int(lv2.qty) + '</span>' +
             '<span class="d-lad-bar"><em style="width:' + Math.max(2, lv2.qty / maxQ * 100) + '%"></em></span>' +
-            '</div>';
+            rowEnd;
         });
       }
       html += '<div class="d-last-row"><span>最新成交</span><b>' + ui.fmt.price(snap.last) +
@@ -137,7 +141,7 @@
     }
 
     /* ================= D1 — anatomy ================= */
-    var d1grid = ui.el('div', 'd-two');
+    var d1grid = ui.el('div', 'd-two d-book');
     wrap.d1.appendChild(d1grid);
     var d1Ladder = card('盘口 · LEVEL 2', '五档');
     var d1LadderHost = ui.el('div', 'd-ladder');
@@ -149,30 +153,50 @@
     var d1right = ui.el('div', 'd-col');
     var d1kpis = kpiRow([['最新成交', '—'], ['价差', '—'], ['买一', '—'], ['卖一', '—']]);
     d1right.appendChild(d1kpis);
-    var d1chartCard = card('五档委托量', 'QUANTITY');
+    var d1chartCard = card('五档深度', '');
+    var d1Mode = ui.seg({
+      value: 'cumulative',
+      options: [{ value: 'cumulative', label: '累计深度' }, { value: 'qty', label: '单档数量' }],
+      onChange: function (value) { ctx.takeover(); d1Chart.setMode(value); }
+    });
+    d1chartCard.head.lastChild.replaceWith(d1Mode.el);
+    var d1Selected = ui.el('div', 'd-selected');
+    d1chartCard.body.appendChild(d1Selected);
     d1chartCard.el.style.flex = '1';
-    d1chartCard.el.style.minHeight = '150px';
+    d1chartCard.el.style.minHeight = '265px';
     var d1ChartHost = ui.el('div', 'chart');
-    d1ChartHost.style.cssText = 'flex:1;min-height:140px';
+    d1ChartHost.style.cssText = 'flex:1;min-height:172px;border:0;border-radius:0';
     d1chartCard.body.style.padding = '0';
     d1chartCard.body.appendChild(d1ChartHost);
     d1right.appendChild(d1chartCard.el);
     var d1explain = ui.el('div', 'd-callout');
-    d1explain.innerHTML = '<b>为什么买一 &lt; 卖一？</b><br>' +
-      '买一是最高的买价，卖一是最低的卖价。如果买一 ≥ 卖一，两张委托立刻就能撮合，盘口不会停留在交叉状态；' +
-      '连续竞价里两者之间的差额就是<b>价差</b>，也是立即成交要付出的隐性成本。';
+    d1explain.innerHTML = '<b>从最优价向两边累加</b><br>' +
+      '买盘从买一往左，卖盘从卖一往右。每一级台阶的高度增量是该档挂单量。选择档位，对照单档与累计数量。';
     d1right.appendChild(d1explain);
     d1grid.appendChild(d1right);
-    var d1Chart = charts.bars(d1ChartHost, {
-      labels: [], values: [], colors: [],
-      yFormat: function (v) { return ui.fmt.compact(v); },
-      label: '五档委托量'
+    var d1Chart = charts.depth(d1ChartHost, {
+      tick: TICK,
+      onSelect: function (row) {
+        d1Selected.textContent = '';
+        if (!row) return;
+        var id = ui.el('b', row.bid ? 'bid' : 'ask');
+        id.textContent = row.label + '  ' + ui.fmt.price(row.price);
+        d1Selected.append(id, ui.el('span', null, '本档 <b>' + ui.fmt.int(row.qty) + '</b>'),
+          ui.el('span', null, '累计 <b>' + ui.fmt.int(row.cumulative) + '</b> 股'));
+        d1LadderHost.querySelectorAll('[data-price]').forEach(function (button) {
+          button.setAttribute('aria-pressed', String(Number(button.dataset.price) === row.price));
+        });
+      }
+    });
+    d1LadderHost.addEventListener('click', function (e) {
+      var button = e.target.closest('[data-price]');
+      if (button) { ctx.takeover(); d1Chart.selectPrice(Number(button.dataset.price)); }
     });
     chartsByMode.d1 = [d1Chart];
 
     function renderD1() {
       var snap = book.snapshot();
-      d1LadderHost.innerHTML = ladderHTML(snap);
+      d1LadderHost.innerHTML = ladderHTML(snap, { interactive: true });
       setKpis(d1kpis, [
         ['最新成交', ui.fmt.price(snap.last), 'hi'],
         ['价差', snap.spread == null ? '—' : ui.fmt.price(snap.spread)],
@@ -187,16 +211,7 @@
         '<div><span>五档买盘</span><b>' + ui.fmt.int(bidTotal) + ' 股</b></div>' +
         '<div><span>五档卖盘</span><b>' + ui.fmt.int(askTotal) + ' 股</b></div>' +
         '<div><span>买一/卖一队列</span><b>' + (bb ? bb.orders.length : 0) + ' / ' + (ba ? ba.orders.length : 0) + ' 笔</b></div>';
-      var labels = [], values = [], colors = [];
-      snap.asks.slice().reverse().forEach(function (lv, i) {
-        labels.push('卖' + (CN_NAME[snap.asks.length - i] || (snap.asks.length - i)));
-        values.push(lv.qty); colors.push(p.orange);
-      });
-      snap.bids.forEach(function (lv, i) {
-        labels.push('买' + (CN_NAME[i + 1] || (i + 1)));
-        values.push(lv.qty); colors.push(p.cyan);
-      });
-      d1Chart.setData({ labels: labels, values: values, colors: colors });
+      d1Chart.setData(snap);
       mD1.set({
         last: '¥' + ui.fmt.price(snap.last),
         spread: snap.spread == null ? '—' : '¥' + ui.fmt.price(snap.spread),
@@ -1037,22 +1052,30 @@
     s.textContent = [
       '.d-stage{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;position:relative}',
       '.d-two{display:grid;grid-template-columns:1.06fr .94fr;gap:8px;flex:1;min-height:0}',
+      '.d-book{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr)}',
+      '.d-book .seg button{font-size:11px;padding:4px 8px;min-height:30px}',
+      '.d-book .d-lad-row{background:transparent;text-align:left;border:1px solid transparent;cursor:pointer;min-height:25px;color:inherit;font:inherit}',
+      '.d-book .d-lad-row:hover{background:var(--panel-3)}',
+      '.d-book .d-lad-row[aria-pressed=true]{border-color:var(--muted);background:var(--panel)}',
+      '.d-book .chart:focus-visible{outline-offset:-3px}',
+      '.d-selected{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;padding:7px 10px 0;color:var(--muted);font:11.5px/1.5 var(--mono)}',
+      '.d-selected b{color:var(--text);font-weight:600}.d-selected .bid{color:var(--cyan)}.d-selected .ask{color:var(--orange)}',
       '.d-col{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}',
       '.d-card{border:1px solid var(--line);border-radius:10px;background:var(--panel-2);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}',
-      '.d-card-head{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:9px;letter-spacing:.13em;color:var(--dim)}',
+      '.d-card-head{flex:none;flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;color:var(--dim)}',
       '.d-card-head span:last-child{color:var(--dim);letter-spacing:.08em}',
       '.d-card-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 10px;overflow:auto}',
       '.d-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:none}',
       '.d-kpi{border:1px solid var(--line-soft);border-radius:7px;padding:5px 8px;background:var(--panel-3);min-width:0}',
-      '.d-kpi span{display:block;font-size:8.5px;letter-spacing:.06em;color:var(--dim);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.d-kpi span{display:block;font-size:10.0px;letter-spacing:.06em;color:var(--dim);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.d-kpi b{display:block;font-family:var(--mono);font-size:12.5px;font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.d-kpi.hi b{color:var(--cyan)}',
-      '.d-ladder{display:flex;flex-direction:column;gap:1px;font-family:var(--mono);font-size:10.5px}',
+      '.d-ladder{display:flex;flex-direction:column;gap:1px;font-family:var(--mono);font-size:12.0px}',
       '.d-lad-head,.d-lad-row{display:grid;grid-template-columns:42px 64px 58px minmax(0,1fr);gap:6px;align-items:center;padding:3px 6px}',
-      '.d-lad-head{font-size:8.5px;color:var(--dim);letter-spacing:.08em;padding-bottom:2px}',
+      '.d-lad-head{font-size:10.0px;color:var(--dim);letter-spacing:.08em;padding-bottom:2px}',
       '.d-lad-row{border-radius:5px}',
-      '.d-lad-row .n{color:var(--dim);font-size:9.5px}',
-      '.d-lad-row .p{font-size:11.5px}',
+      '.d-lad-row .n{color:var(--dim);font-size:11.0px}',
+      '.d-lad-row .p{font-size:13.0px}',
       '.d-lad-row .q{text-align:right;color:var(--muted)}',
       '.d-lad-row.ask .p{color:var(--orange)}',
       '.d-lad-row.bid .p{color:var(--cyan)}',
@@ -1062,11 +1085,11 @@
       '.d-lad-bar em{display:block;height:100%;border-radius:4px}',
       '.d-lad-row.ask .d-lad-bar em{background:color-mix(in srgb,var(--orange) 70%,transparent)}',
       '.d-lad-row.bid .d-lad-bar em{background:color-mix(in srgb,var(--cyan) 65%,transparent)}',
-      '.d-spread-row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0;padding:4px 8px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-family:var(--mono);font-size:9px;color:var(--dim)}',
+      '.d-spread-row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0;padding:4px 8px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-family:var(--mono);font-size:10.5px;color:var(--dim)}',
       '.d-spread-row b{color:var(--yellow);font-weight:560;letter-spacing:.04em}',
-      '.d-last-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-top:4px;padding:5px 8px;border-radius:6px;background:var(--panel-3);font-family:var(--mono);font-size:9.5px;color:var(--dim)}',
+      '.d-last-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-top:4px;padding:5px 8px;border-radius:6px;background:var(--panel-3);font-family:var(--mono);font-size:11.0px;color:var(--dim)}',
       '.d-last-row b{font-size:15px;color:var(--text);font-weight:560}',
-      '.d-callout{border:1px solid var(--line-soft);border-left:2px solid var(--cyan);border-radius:0 8px 8px 0;background:var(--panel-2);padding:7px 10px;font-size:10.5px;line-height:1.6;color:var(--muted);flex:none}',
+      '.d-callout{border:1px solid var(--line-soft);border-left:2px solid var(--cyan);border-radius:0 8px 8px 0;background:var(--panel-2);padding:7px 10px;font-size:12.0px;line-height:1.6;color:var(--muted);flex:none}',
       '.d-callout b{color:var(--text);font-weight:600}',
       '.d-result{font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:7px;line-height:1.5}',
       '.d-scroll{flex:1;min-height:0;overflow:auto;padding:8px 10px}',
@@ -1149,7 +1172,7 @@
       '.d-trade-log{margin-top:6px;max-height:150px;overflow:auto}',
       '.d-trade-log .ptable{font-size:9px}',
       '.d-trade-log .ptable td,.d-trade-log .ptable th{padding:2px 4px}',
-      '@media (max-width:900px){.d-two{grid-template-columns:1fr}.d-kpis{grid-template-columns:repeat(2,1fr)}.d-fees>.d-two{max-height:none}.d-lad-head,.d-lad-row{grid-template-columns:40px 62px 52px minmax(0,1fr)}}'
+      '@media (max-width:900px){.d-book>.d-col{grid-row:1}.d-book .d-lad-row{min-height:36px}.d-book .seg button{min-height:36px}.d-two{grid-template-columns:1fr}.d-kpis{grid-template-columns:repeat(2,1fr)}.d-fees>.d-two{max-height:none}.d-lad-head,.d-lad-row{grid-template-columns:40px 62px 52px minmax(0,1fr)}}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -1164,7 +1187,7 @@
         title: '盘口：还没成交的意愿',
         body: '五档买盘从<b>买一</b>往下排，五档卖盘从<b>卖一</b>往上排。买一是最高买价，卖一最低卖价，两者之差是<b>价差</b>。<br>买一永远低于卖一：若相等或交叉，它们当场就成交了，不会留在盘口。',
         patch: { mode: 'd1', mid: 100 },
-        guide: '看价格列与深度条：价差是多少？中间价落在哪里？',
+        guide: '点选盘口，或在图上用方向键切换档位，比较单档量与累计量。',
         duration: 12000
       },
       {

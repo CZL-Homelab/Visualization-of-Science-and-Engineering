@@ -81,7 +81,7 @@
     '.fipo-mc::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:2px;border-radius:2px;background:var(--cyan)}',
     '.fipo-mc.b::before{background:var(--blue)}',
     '.fipo-mc.c::before{background:var(--violet)}',
-    '.fipo-mc .idx{font-family:var(--mono);font-size:10px;color:var(--dim)}',
+    '.fipo-mc .fipo-idx{font-family:var(--mono);font-size:10px;color:var(--dim)}',
     '.fipo-mc .lab{font-size:12px;color:var(--muted)}',
     '.fipo-mc .val{font-family:var(--mono);font-size:clamp(23px,2.5vw,33px);font-weight:600;letter-spacing:-.02em;line-height:1.1;word-break:break-all}',
     '.fipo-mc .sub{font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.55}',
@@ -254,7 +254,7 @@
 
   function mount(ctx) {
     injectStyle();
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = Object.assign({}, DEFAULT);
     var stage = ctx.stage, panel = ctx.panel;
     var BASE_INV = sim.defaultInvestors(31);
@@ -355,7 +355,7 @@
     wrapF2.appendChild(f2Grid);
     function moneyCard(cls, idx, lab, tag) {
       var card = ui.el('div', 'fipo-mc ' + cls);
-      card.innerHTML = '<span class="idx">' + idx + '</span>' +
+      card.innerHTML = '<span class="fipo-idx">' + idx + '</span>' +
         '<span class="tag2">' + tag + '</span>' +
         '<div class="lab">' + lab + '</div>' +
         '<div class="val">—</div>' +

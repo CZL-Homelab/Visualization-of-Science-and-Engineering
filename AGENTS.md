@@ -47,6 +47,11 @@
 - 公共源码：`assets/theme.js`、`assets/entry.js`、`assets/entry.css`；由 `scripts/shared_experience.py` 将 `THEME_BOOT` 和 `SHARED_EXPERIENCE` 占位符内嵌到目录/各 Lab。各项目 `initTheme()` 只挂接公共控制器和必要的引擎回调，不重新复制主题实现。
 - 公共体验改动运行 `node scripts/check-theme.cjs`、公共 JS 语法检查、受影响项目构建与封装、站点检查；视觉检查目录及所有 Lab 的深浅主题、390px 顶栏、跳过/回放/键盘、减少动态效果和离线重开。报告实际检查范围，按影响决定是否需要重测模型交互。
 
+- `site/lab-header.html`、`assets/lab-shell.*` 和 `scripts/shared_experience.py` 是公共顶栏、导航与下载的维护入口。`site/projects.json` 同时生成目录和各实验室互链。修改影响多个项目时重建各项目页面。单文件下载保留内嵌脚本与许可，排除导入数据、临时参数和重复控件。
+- 涉及目录、公共层或可视化时，构建后运行 `python3 scripts/check_site.py`、`node scripts/check-knot.cjs` 和 `node scripts/check-browser.cjs`。Chrome 可通过 `CHROME` 指定。查看模型在 WebGL 可用和不可用时的实际显示，核对深链、键盘操作和主题。目录预览按需用 `node scripts/render-previews.cjs` 导出并目检。
+
+- 更新内嵌 Three.js 时核对 `scripts/shared_experience.py` 中的 `three_for_browser`、许可和离线检查。导入文件名、字段、错误提示通过文本节点显示。
+
 ## 文档与交接也是交付内容
 
 - 不以“代码已经完成”作为任务完成标准。每次修改都要检查受影响的说明和指南，并在同一任务、同一 PR 中同步更新；不能把文档留待用户提醒。
@@ -111,3 +116,8 @@ These instructions cover the entire repository. Start with the root README, CONT
 - Apply theme before first paint and synchronize accessible button state, theme-color, charts and 3D. Synchronize same-origin pages through storage events. Migrate legacy `sml.theme` rather than maintaining two preferences.
 - Shared sources are assets/theme.js, entry.js and entry.css. scripts/shared_experience.py inlines THEME_BOOT and SHARED_EXPERIENCE hooks into the catalog and labs. Project initTheme functions mount the shared controller and any necessary engine callback; do not duplicate the implementation.
 - For shared experience changes, run scripts/check-theme.cjs, shared-script syntax checks, affected builds/packaging and site checks. Visually check catalog/all labs in both themes, 390px headers, skip/replay/keyboard, reduced motion and offline reopening. Report actual coverage and retest model interaction according to impact.
+
+- Edit `site/lab-header.html`, `assets/lab-shell.*` and `scripts/shared_experience.py` for shared navigation and downloads. `site/projects.json` drives the catalog and cross-lab links. Rebuild all affected pages. Keep licenses and scripts in offline downloads and exclude imported data, temporary settings and duplicate controls.
+- For catalog, shared interface or rendering changes, rebuild and run `python3 scripts/check_site.py`, `node scripts/check-knot.cjs` and `node scripts/check-browser.cjs`. Set `CHROME` for an alternative Chrome executable. Verify actual output with and without WebGL, plus deep links, keyboard control and both themes. Export and visually review catalog previews with `node scripts/render-previews.cjs` only when needed.
+
+- On Three.js upgrades, check `three_for_browser` in `scripts/shared_experience.py`, license embedding and offline tests. Render filenames, imported fields and error messages through text nodes.

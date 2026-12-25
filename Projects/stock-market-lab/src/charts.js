@@ -1,7 +1,7 @@
 /* Stock Market Lab — canvas chart library.
  *
- * Three instruments share one surface: candlesticks (with volume + one
- * indicator pane), multi-series line charts, bars and a donut. Everything is
+ * Candlesticks, line charts, bars, order book depth and donuts share a
+ * common surface. Everything is
  * drawn with Canvas 2D, sized by ResizeObserver and re-themed on `sm:theme`.
  */
 (function () {
@@ -33,6 +33,17 @@
       yellow: cssv('--yellow', '#d9c069')
     };
   }
+  // Chart options can live for many theme changes. Keep CSS tokens for
+  // legends and resolve them to the current palette at canvas paint time.
+  var tokens = {}, tokenKeys = {};
+  Object.keys(palette()).forEach(function (key) {
+    var prop = key.replace(/[A-Z0-9]/g, function (ch) { return '-' + ch.toLowerCase(); });
+    tokens[key] = 'var(--' + prop + ')';
+    tokenKeys[tokens[key]] = key;
+  });
+  function paint(color, p) {
+    return tokenKeys[color] ? p[tokenKeys[color]] : color;
+  }
   function colorsFor(market, p) {
     return market === 'us' ? { up: p.green, down: p.red } : { up: p.red, down: p.green };
   }
@@ -58,7 +69,7 @@
   function base(host, opts) {
     host.classList.add('chart');
     host.innerHTML = '';
-    host.style.touchAction = 'none';
+    host.style.touchAction = 'pan-y pinch-zoom';
     if (opts.label) { host.setAttribute('role', 'img'); host.setAttribute('aria-label', opts.label); }
     var canvas = document.createElement('canvas');
     host.appendChild(canvas);
@@ -67,11 +78,17 @@
     host.appendChild(tip);
     var ctx = canvas.getContext('2d');
     var api = { host: host, canvas: canvas, tip: tip, ctx: ctx, W: 0, H: 0, dpr: 1 };
+    var events = new AbortController();
+    api.signal = events.signal;
     api.resize = function () {
-      var r = host.getBoundingClientRect();
-      api.W = Math.max(80, Math.round(r.width));
-      api.H = Math.max(80, Math.round(r.height));
-      api.dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      if (events.signal.aborted) return;
+      var width = host.clientWidth, height = host.clientHeight;
+      var dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      if (!width || !height) { api.W = api.H = 0; return; }
+      if (api.W === width && api.H === height && api.dpr === dpr) return;
+      api.W = width;
+      api.H = height;
+      api.dpr = dpr;
       canvas.width = Math.round(api.W * api.dpr);
       canvas.height = Math.round(api.H * api.dpr);
       ctx.setTransform(api.dpr, 0, 0, api.dpr, 0, 0);
@@ -90,6 +107,7 @@
     };
     api.hideTip = function () { tip.classList.remove('on'); };
     api.destroy = function () {
+      events.abort();
       if (api.ro) api.ro.disconnect();
       var i = instances.indexOf(api);
       if (i >= 0) instances.splice(i, 1);
@@ -100,13 +118,12 @@
     api.ro = ro;
     instances.push(api);
     api.resize();
-    setTimeout(function () { api.resize(); }, 40);
     return api;
   }
 
   function pos(api, e) {
     var r = api.canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: (e.clientX - r.left) * api.W / r.width, y: (e.clientY - r.top) * api.H / r.height };
   }
 
   function timeAxisLabel(t, spanMs) {
@@ -133,7 +150,7 @@
 
     function len() { return st.candles.length; }
     function fit() {
-      var maxCount = Math.max(o.minCount, len());
+      var maxCount = Math.max(1, len());
       st.count = clamp(st.count, Math.min(o.minCount, maxCount), maxCount);
       st.start = clamp(st.start, 0, Math.max(0, len() - st.count));
     }
@@ -185,6 +202,7 @@
     }
 
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, g = geom();
       ctx.clearRect(0, 0, g.W, g.H);
       if (!len()) {
@@ -202,7 +220,7 @@
       var cw = st.candles, pcol = colorsFor(st.market, p);
 
       // price grid + right labels
-      ctx.font = font(9.5);
+      ctx.font = font(10.5);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       for (var k = 0; k <= 4; k++) {
@@ -294,7 +312,7 @@
       // overlays
       st.overlays.forEach(function (ov) {
         if (!ov.values) return;
-        ctx.strokeStyle = ov.color || p.cyan;
+        ctx.strokeStyle = paint(ov.color, p) || p.cyan;
         ctx.lineWidth = ov.width || 1.1;
         ctx.setLineDash(ov.dash || []);
         ctx.beginPath();
@@ -313,12 +331,12 @@
       if (st.indicator && g.indH > 20) drawIndicator(g, vis, bw, p, ctx);
 
       // markers
-      ctx.font = font(9.5);
+      ctx.font = font(11, 600);
       st.markers.forEach(function (m) {
         if (m.index < st.start || m.index >= st.start + n) return;
         var mx = xAt(m.index);
         var my = y(m.price != null ? m.price : cw[m.index].h);
-        var col = m.color || p.cyan;
+        var col = paint(m.color, p) || p.cyan;
         ctx.fillStyle = col;
         ctx.beginPath();
         if (m.dir === 'down') {
@@ -331,7 +349,7 @@
           ctx.textAlign = mx > g.R - 60 ? 'right' : 'left';
           ctx.textBaseline = 'middle';
           var tx = mx + (ctx.textAlign === 'right' ? -7 : 7);
-          var ty = my + (m.dir === 'down' ? 14 : -14);
+          var ty = clamp(my + (m.dir === 'down' ? -14 : 14), g.T + 3, g.priceB - 7);
           ctx.lineWidth = 3; ctx.strokeStyle = p.panel; ctx.strokeText(m.text, tx, ty);
           ctx.fillStyle = col; ctx.fillText(m.text, tx, ty);
         }
@@ -349,14 +367,14 @@
           ctx.setLineDash([]);
           ctx.fillStyle = p.panel3;
           roundRect(ctx, g.W - 54, hy - 7, 50, 14, 3); ctx.fill();
-          ctx.fillStyle = p.text; ctx.font = font(9.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = p.text; ctx.font = font(10.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(hp.toFixed(2), g.W - 29, hy);
         }
         var c = cw[st.hover.index];
         if (c) {
           var lb = c.label || timeAxisLabel(c.t, span);
           ctx.setLineDash([]);
-          ctx.font = font(9.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = font(10.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           var lw = ctx.measureText(lb).width + 12;
           var lx = clamp(hx, g.L + lw / 2, g.R - lw / 2);
           ctx.fillStyle = p.panel3;
@@ -385,12 +403,14 @@
       ctx.beginPath(); ctx.moveTo(g.L, Math.round(g.indT) + 0.5); ctx.lineTo(g.R, Math.round(g.indT) + 0.5); ctx.stroke();
       (ind.bands || []).forEach(function (band) {
         var y1 = y(band.to), y2 = y(band.from);
-        ctx.fillStyle = band.color || 'rgba(91,200,190,.05)';
+        ctx.fillStyle = paint(band.color, p) || 'rgba(91,200,190,.05)';
+        ctx.globalAlpha = band.opacity == null ? 1 : band.opacity;
         ctx.fillRect(g.L, Math.min(y1, y2), g.plotW, Math.abs(y2 - y1));
+        ctx.globalAlpha = 1;
       });
       (ind.lines || []).forEach(function (line) {
         var ly = Math.round(y(line.value)) + 0.5;
-        ctx.strokeStyle = line.color || p.gridStrong; ctx.setLineDash(line.dash || [2, 3]);
+        ctx.strokeStyle = paint(line.color, p) || p.gridStrong; ctx.setLineDash(line.dash || [2, 3]);
         ctx.beginPath(); ctx.moveTo(g.L, ly); ctx.lineTo(g.R, ly); ctx.stroke();
         ctx.setLineDash([]);
         if (line.label) { ctx.fillStyle = p.dim; ctx.font = font(9); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(line.label, g.L + 3, ly - 1); }
@@ -410,7 +430,7 @@
           }
           return;
         }
-        ctx.strokeStyle = s.color || p.cyan;
+        ctx.strokeStyle = paint(s.color, p) || p.cyan;
         ctx.lineWidth = s.width || 1;
         ctx.beginPath();
         var on = false;
@@ -460,6 +480,7 @@
       var canvas = b.canvas;
       canvas.style.cursor = 'crosshair';
       canvas.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse') host.focus({ preventScroll: true });
         canvas.setPointerCapture(e.pointerId);
         var pt = pos(b, e);
         st.drag = { x: pt.x, start: st.start };
@@ -502,6 +523,7 @@
         if (o.onHover) o.onHover(null, null);
       });
       canvas.addEventListener('wheel', function (e) {
+        if (document.activeElement !== host || !len() || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
         var pt = pos(b, e), g = geom();
         var anchor = st.start + (pt.x - g.L) / (g.plotW / st.count);
@@ -511,17 +533,18 @@
         draw();
       }, { passive: false });
       canvas.addEventListener('dblclick', function () {
-        st.count = Math.min(o.visibleCount, len());
+        st.count = Math.max(1, Math.min(o.visibleCount, len()));
         st.start = Math.max(0, len() - st.count);
         draw();
       });
       host.tabIndex = 0;
+      host.setAttribute('aria-description', '拖动或用左右键平移。点击后滚轮缩放，也可使用加减键。双击复位。');
       host.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowLeft') { st.start = clamp(st.start - Math.max(1, Math.round(st.count / 10)), 0, Math.max(0, len() - st.count)); draw(); e.preventDefault(); }
         if (e.key === 'ArrowRight') { st.start = clamp(st.start + Math.max(1, Math.round(st.count / 10)), 0, Math.max(0, len() - st.count)); draw(); e.preventDefault(); }
         if (e.key === '+' || e.key === '=') { st.count = clamp(Math.round(st.count * 0.85), Math.min(o.minCount, len()), len()); fit(); draw(); e.preventDefault(); }
         if (e.key === '-') { st.count = clamp(Math.round(st.count * 1.18), Math.min(o.minCount, len()), len()); st.start = Math.max(0, len() - st.count); draw(); e.preventDefault(); }
-      });
+      }, { signal: b.signal });
     }
 
     b.redraw = draw;
@@ -559,6 +582,7 @@
       draw();
     }
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, W = b.W, H = b.H;
       ctx.clearRect(0, 0, W, H);
       var L = 8, R = W - 54, T = 8, B = H - 20;
@@ -576,7 +600,7 @@
       if (hi === lo) { hi += 1; lo -= 1; }
       var y = function (v) { return T + (hi - v) / (hi - lo) * (B - T); };
       var x = function (i) { return L + (n <= 1 ? (R - L) / 2 : i / (n - 1) * (R - L)); };
-      ctx.font = font(9.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.font = font(10.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (var k = 0; k <= 4; k++) {
         var vv = lo + (hi - lo) * k / 4, yy = Math.round(y(vv)) + 0.5;
         ctx.strokeStyle = p.grid; ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(R, yy); ctx.stroke();
@@ -589,12 +613,13 @@
       }
       st.bands.forEach(function (band) {
         var y1 = y(band.to), y2 = y(band.from);
-        ctx.fillStyle = band.color; ctx.fillRect(L, Math.min(y1, y2), R - L, Math.abs(y2 - y1));
+        ctx.fillStyle = paint(band.color, p); ctx.fillRect(L, Math.min(y1, y2), R - L, Math.abs(y2 - y1));
       });
       st.series.forEach(function (s) {
         if (s.area) {
           var grd = ctx.createLinearGradient(0, T, 0, B);
-          grd.addColorStop(0, s.color + '33'); grd.addColorStop(1, s.color + '00');
+          var color = paint(s.color, p);
+          grd.addColorStop(0, color + '33'); grd.addColorStop(1, color + '00');
           ctx.fillStyle = grd; ctx.beginPath();
           var first = true;
           for (var i = 0; i < s.values.length; i++) { if (s.values[i] == null) continue; if (first) { ctx.moveTo(x(i), y(s.values[i])); first = false; } else ctx.lineTo(x(i), y(s.values[i])); }
@@ -602,7 +627,7 @@
             ctx.lineTo(x(s.values.length - 1), y(0)); ctx.lineTo(x(0), y(0)); ctx.closePath(); ctx.fill();
           }
         }
-        ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.4; ctx.setLineDash(s.dash || []);
+        ctx.strokeStyle = paint(s.color, p); ctx.lineWidth = s.width || 1.4; ctx.setLineDash(s.dash || []);
         ctx.beginPath();
         var on = false;
         for (var j = 0; j < s.values.length; j++) {
@@ -610,12 +635,12 @@
           if (!on) { ctx.moveTo(x(j), y(s.values[j])); on = true; } else ctx.lineTo(x(j), y(s.values[j]));
         }
         ctx.stroke(); ctx.setLineDash([]);
-        if (s.dots) s.values.forEach(function (v, i) { if (v == null) return; ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x(i), y(v), 2, 0, 7); ctx.fill(); });
+        if (s.dots) s.values.forEach(function (v, i) { if (v == null) return; ctx.fillStyle = paint(s.color, p); ctx.beginPath(); ctx.arc(x(i), y(v), 2, 0, 7); ctx.fill(); });
       });
       st.markers.forEach(function (m) {
         var mx = x(m.i), my = y(m.value);
-        ctx.fillStyle = m.color || p.cyan; ctx.beginPath(); ctx.arc(mx, my, 3, 0, 7); ctx.fill();
-        if (m.text) { ctx.font = font(9.5); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(m.text, mx + 5, my - 4); }
+        ctx.fillStyle = paint(m.color, p) || p.cyan; ctx.beginPath(); ctx.arc(mx, my, 3, 0, 7); ctx.fill();
+        if (m.text) { ctx.font = font(10.5); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(m.text, mx + 5, my - 4); }
       });
       ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = p.dim;
       var step = Math.max(1, Math.ceil(n / 6));
@@ -665,6 +690,7 @@
       draw();
     }
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, W = b.W, H = b.H;
       ctx.clearRect(0, 0, W, H);
       var L = 8, R = W - 50, T = 22, B = H - 20;
@@ -674,7 +700,7 @@
       var hi = Math.max(0, Math.max.apply(null, st.values));
       if (hi === lo) hi = lo + 1;
       var y = function (v) { return T + (hi - v) / (hi - lo) * (B - T); };
-      ctx.font = font(9.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.font = font(10.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (var k = 0; k <= 4; k++) {
         var vv = lo + (hi - lo) * k / 4, yy = Math.round(y(vv)) + 0.5;
         ctx.strokeStyle = p.grid; ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(R, yy); ctx.stroke();
@@ -687,7 +713,7 @@
         var bx = x0 + i * bw + bw / 2;
         var barW = Math.min(bw * 0.58, 48);
         var y0 = y(0), y1 = y(v);
-        ctx.fillStyle = st.colors[i] || o.color || (v >= 0 ? p.cyan : p.red);
+        ctx.fillStyle = paint(st.colors[i] || o.color, p) || (v >= 0 ? p.cyan : p.red);
         ctx.globalAlpha = st.hover === i ? 1 : 0.82;
         ctx.fillRect(bx - barW / 2, Math.min(y0, y1), Math.max(1, barW), Math.max(1, Math.abs(y1 - y0)));
         ctx.globalAlpha = 1;
@@ -728,13 +754,18 @@
     var st = { segments: [], hover: -1, center: o.center || null };
     function setData(d) { st.segments = d.segments || []; if (d.center !== undefined) st.center = d.center; draw(); }
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, W = b.W, H = b.H;
       ctx.clearRect(0, 0, W, H);
       var segs = st.segments, total = segs.reduce(function (s, x) { return s + Math.max(0, x.value); }, 0);
       if (!total) { ctx.fillStyle = p.dim; ctx.font = font(12); ctx.textAlign = 'center'; ctx.fillText('暂无数据', W / 2, H / 2); return; }
-      var wide = W > 360;
-      var cx = wide ? W * 0.28 : W / 2, cy = wide ? H / 2 : H * 0.42;
-      var rad = Math.min(wide ? W * 0.21 : H * 0.3, H * 0.3, 118);
+      var wide = W >= 282 || H < 220;
+      var rows = Math.max(1, segs.length);
+      var details = wide && H >= rows * 33 + 12 && W >= 315;
+      var rowH = Math.min(details ? 36 : 22, (H - 16) / rows);
+      var cx = wide ? W * 0.25 : W / 2;
+      var cy = wide ? H / 2 : Math.max(38, (H - rows * rowH) / 2);
+      var rad = Math.min(wide ? W * 0.21 : W * 0.4, cy - 9, 128);
       var inner = rad * 0.62;
       var start = -Math.PI / 2;
       segs.forEach(function (s, i) {
@@ -743,31 +774,29 @@
         ctx.arc(cx, cy, st.hover === i ? rad + 3 : rad, start, start + ang);
         ctx.arc(cx, cy, inner, start + ang, start, true);
         ctx.closePath();
-        ctx.fillStyle = s.color;
+        ctx.fillStyle = paint(s.color, p);
         ctx.globalAlpha = st.hover === -1 || st.hover === i ? 1 : 0.55;
         ctx.fill();
         ctx.globalAlpha = 1;
         start += ang;
       });
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = p.text; ctx.font = font(16, 600);
-      ctx.fillText(st.center ? st.center.value : '', cx, cy - 6);
-      ctx.fillStyle = p.dim; ctx.font = font(9);
-      ctx.fillText(st.center ? st.center.label : '', cx, cy + 14);
+      ctx.fillStyle = p.text; ctx.font = font(Math.min(16, Math.max(11, inner * 0.32)), 600);
+      ctx.fillText(st.center ? st.center.value : '', cx, cy - 6, inner * 1.78);
+      ctx.fillStyle = p.muted; ctx.font = font(10);
+      ctx.fillText(st.center ? st.center.label : '', cx, cy + 11, inner * 1.72);
       var lx = wide ? W * 0.52 : 10;
-      var rowH = wide ? 34 : 22;
-      var ly = wide ? Math.max(26, cy - (segs.length - 1) * rowH / 2) : H * 0.78;
+      var ly = wide ? cy - (rows - 1) * rowH / 2 - (details ? 6 : 0) : H - rows * rowH + rowH / 2 - 3;
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = font(10);
       segs.forEach(function (s, i) {
-        if (!wide && i > 3) return;
         var yy = ly + i * rowH;
-        ctx.fillStyle = s.color; ctx.fillRect(lx, yy - 4, 9, 9);
+        ctx.fillStyle = paint(s.color, p); ctx.fillRect(lx, yy - 4, 9, 9);
         ctx.fillStyle = p.text;
         var label = s.label + ' ' + (s.value / total * 100).toFixed(1) + '%';
-        ctx.fillText(label, lx + 15, yy);
-        if (wide) {
+        ctx.fillText(label, lx + 15, yy, W - lx - 20);
+        if (details) {
           ctx.fillStyle = p.dim; ctx.font = font(10);
-          ctx.fillText(s.display || '', lx + 15, yy + 13);
+          ctx.fillText(s.display || '', lx + 15, yy + 13, W - lx - 20);
           ctx.font = font(10);
         }
       });
@@ -799,8 +828,159 @@
   }
 
   /* =========================================================
-   *  Histogram helper
+   *  Five-level depth and single-level bars
    * ========================================================= */
+  // Input order is best quote first on each side. Screen order is increasing
+  // price, with a real gap for the spread. Changes occur at the quote itself.
+  function depth(host, options) {
+    var o = Object.assign({ label: '模拟五档深度', tick: 0.01 }, options);
+    var b = base(host, o), rows = [], index = -1, mode = 'cumulative';
+    var x = function () { return 0; };
+    host.tabIndex = 0;
+    host.setAttribute('role', 'slider');
+    host.setAttribute('aria-valuemin', '1');
+    host.setAttribute('aria-description', '按价格从低到高排列，方向键选档，Home 和 End 跳至两端。');
+    b.canvas.style.cursor = 'crosshair';
+
+    function setData(snap) {
+      function side(levels, name) {
+        return core.cumulativeDepth(levels).map(function (row, i) {
+          row.label = name + ('一二三四五'[i] || String(i + 1));
+          row.bid = name === '买';
+          return row;
+        });
+      }
+      var previous = rows[index], bids = side(snap.bids, '买');
+      rows = bids.reverse().concat(side(snap.asks, '卖'));
+      var next = previous ? rows.findIndex(function (r) { return r.label === previous.label; }) : -1;
+      host.setAttribute('aria-valuemax', String(Math.max(1, rows.length)));
+      host.setAttribute('aria-disabled', String(!rows.length));
+      select(next < 0 ? Math.max(0, bids.length - 1) : next, true);
+    }
+    function select(i, force) {
+      if (!rows.length) {
+        index = -1;
+        host.setAttribute('aria-valuenow', '1');
+        host.setAttribute('aria-valuetext', '暂无委托');
+        if (o.onSelect) o.onSelect(null);
+        draw();
+        return;
+      }
+      i = clamp(i, 0, rows.length - 1);
+      if (i === index && !force) return;
+      index = i;
+      var r = rows[i];
+      host.setAttribute('aria-valuenow', String(i + 1));
+      host.setAttribute('aria-valuetext', r.label + '，' + r.price.toFixed(2) + ' 元，本档 ' +
+        r.qty + ' 股，累计 ' + r.cumulative + ' 股');
+      if (o.onSelect) o.onSelect(r);
+      draw();
+    }
+    function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
+      var w = b.W, h = b.H, ctx = b.ctx, p = palette();
+      ctx.clearRect(0, 0, w, h);
+      ctx.font = font(10.5);
+      ctx.textBaseline = 'middle';
+      if (!rows.length) {
+        ctx.fillStyle = p.dim; ctx.textAlign = 'center';
+        ctx.fillText('暂无委托', w / 2, h / 2);
+        return;
+      }
+      var peak = Math.max.apply(null, rows.map(function (row) { return row[mode]; }));
+      var divisions = h < 185 ? 2 : 4;
+      var unit = Math.pow(10, Math.floor(Math.log10(Math.max(1, peak / divisions))));
+      var step = unit * Math.ceil(peak / divisions / unit) || 1;
+      var left = 13 + Math.ceil(ctx.measureText(String(step * divisions)).width);
+      var right = w - 15, top = 29, bottom = h - 26;
+      var lo = rows[0].price - o.tick / 2, hi = rows[rows.length - 1].price + o.tick / 2;
+      x = function (r) { return left + (r.price - lo) / (hi - lo) * (right - left); };
+      function y(n) { return bottom - n / (step * divisions) * (bottom - top); }
+      ctx.textAlign = 'right'; ctx.lineWidth = 1;
+      for (var k = 0; k <= divisions; k++) {
+        var yy = Math.round(y(k * step)) + 0.5;
+        ctx.strokeStyle = k ? p.grid : p.gridStrong;
+        ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(right, yy); ctx.stroke();
+        ctx.fillStyle = p.dim; ctx.fillText(String(k * step), left - 6, yy);
+      }
+      ctx.fillText('股', left - 6, 13);
+      var selected = rows[index], barWidth = Math.max(2, (right - left) * o.tick / (hi - lo) * 0.66);
+      [true, false].forEach(function (bid) {
+        var side = rows.filter(function (r) { return r.bid === bid; });
+        if (!side.length) return;
+        if (bid) side.reverse();
+        var color = bid ? p.cyan : p.orange, edge = bid ? left : right;
+        ctx.fillStyle = color; ctx.textAlign = bid ? 'left' : 'right'; ctx.font = font(11, 600);
+        ctx.fillText(bid ? '买盘' : '卖盘', edge, 13);
+        ctx.font = font(10.5); ctx.fillStyle = p.muted;
+        ctx.fillText(side[side.length - 1].price.toFixed(2), edge, h - 11);
+        if (w > 255 && side.length > 2) {
+          ctx.textAlign = bid ? 'right' : 'left';
+          ctx.fillText(side[0].price.toFixed(2), x(side[0]), h - 11);
+        }
+        if (mode === 'qty') {
+          ctx.fillStyle = color;
+          side.forEach(function (r) {
+            ctx.globalAlpha = r === selected ? 1 : 0.55;
+            var value = y(r.qty);
+            ctx.fillRect(x(r) - barWidth / 2, value, barWidth, bottom - value);
+          });
+          ctx.globalAlpha = 1;
+          return;
+        }
+        var fill = ctx.createLinearGradient(0, top, 0, bottom);
+        fill.addColorStop(0, color + '54'); fill.addColorStop(1, color + '0a');
+        ctx.beginPath();
+        ctx.moveTo(x(side[0]), bottom);
+        var last = bottom;
+        side.forEach(function (r) {
+          ctx.lineTo(x(r), last);
+          last = y(r.cumulative);
+          ctx.lineTo(x(r), last);
+        });
+        ctx.lineTo(edge, last);
+        ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+        ctx.lineTo(edge, bottom); ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+        side.forEach(function (r) {
+          ctx.fillStyle = p.panel;
+          ctx.beginPath(); ctx.arc(x(r), y(r.cumulative), 2.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+        });
+      });
+      var cx = x(selected), cy = y(selected[mode]);
+      ctx.lineWidth = 1; ctx.strokeStyle = p.muted; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(cx, top - 3); ctx.lineTo(cx, bottom); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 2 * Math.PI);
+      ctx.lineWidth = 2; ctx.strokeStyle = p.panel; ctx.fillStyle = p.text; ctx.fill(); ctx.stroke();
+    }
+    function inspect(e) {
+      if (!b.W || !rows.length) return;
+      var px = pos(b, e).x, nearest = 0;
+      rows.forEach(function (r, i) {
+        if (Math.abs(x(r) - px) < Math.abs(x(rows[nearest]) - px)) nearest = i;
+      });
+      select(nearest);
+    }
+    b.canvas.addEventListener('pointerdown', inspect);
+    b.canvas.addEventListener('pointermove', inspect);
+    host.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      var keys = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1,
+        ArrowUp: index + 1, Home: 0, End: rows.length - 1 };
+      if (keys[e.key] == null) return;
+      e.preventDefault();
+      select(keys[e.key]);
+    }, { signal: b.signal });
+    b.redraw = draw;
+    return {
+      setData: setData, resize: b.resize, destroy: b.destroy,
+      setMode: function (key) { mode = key === 'qty' ? 'qty' : 'cumulative'; draw(); },
+      selectPrice: function (price) {
+        var i = rows.findIndex(function (r) { return r.price === price; });
+        if (i >= 0) select(i);
+      }
+    };
+  }
+
   function histogram(host, options) {
     var o = Object.assign({ bins: 24, color: null }, options || {});
     var values = options.values || [];
@@ -825,7 +1005,7 @@
   }
 
   SM.charts = {
-    kline: kline, lines: lines, bars: bars, donut: donut, histogram: histogram,
-    palette: palette, colorsFor: colorsFor
+    kline: kline, depth: depth, lines: lines, bars: bars, donut: donut, histogram: histogram,
+    tokens: tokens, palette: palette, colorsFor: colorsFor
   };
 })();

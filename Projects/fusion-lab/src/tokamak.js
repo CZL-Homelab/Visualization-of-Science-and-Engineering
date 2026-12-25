@@ -201,7 +201,7 @@
 
     /* ----- divertor: 54 cassettes in the bottom pocket ----- */
     var divertor = layer('divertor', { dist: 2.2, hw: 50, lift: -1.4 });
-    var dvMat = std(0x565c66, 0.42, 0.9);
+    var dvMat = std(0x61748a, 0.43, 0.45);
     var bowl = [];
     for (var bi = 0; bi <= 18; bi++) bowl.push(wall(-2.26 + (1.36 * bi) / 18, 0.26, 1.35, 0.3));
     var pin = bowl[0], pout = bowl[bowl.length - 1], zb = 1e9, rc = 0;
@@ -217,7 +217,16 @@
       inner: [(top[5][0] + top[6][0]) / 2 - 0.2, (top[5][1] + top[6][1]) / 2 + 0.06]
     };
     sectors(divertor, dvMat, function (bd, p0, p1) {
-      for (var j = 0; j < 3; j++) bd.sweep(cassette, null, p0 + (p1 - p0) * j / 3 + 0.004, p0 + (p1 - p0) * (j + 1) / 3 - 0.004, 2, { crease: 0.45, capGroup: 0 });
+      for (var j = 0; j < 3; j++) {
+        var start = p0 + (p1 - p0) * j / 3 + 0.004, stop = start + (p1 - p0) / 3 - 0.008;
+        bd.sweep(cassette, null, start, stop, 3, { crease: 0.45, capGroup: 0 });
+        // Raised armour strips on the two inclined targets of each cassette.
+        [1, 5].forEach(function (k) {
+          var a = top[k], b = top[k + 1];
+          var plate = [[a[0], a[1]], [a[0], a[1] + 0.045], [b[0], b[1] + 0.045], [b[0], b[1]]];
+          bd.sweep(plate, null, start + 0.005, stop - 0.005, 3, { crease: 0.35, capGroup: 0 });
+        });
+      }
     });
 
     /* ----- cryostat: thin steel shell with stiffening rings ----- */
@@ -243,6 +252,7 @@
   var CUTS = {
     closed: { scale: 0 },
     onion: { scale: 1 },
+    targets: { scale: 1, override: { blanket: 70, divertor: 0, vessel: 90, tf: 100, pf: 110, cryostat: 110 } },
     wide: { scale: 1, override: { blanket: 70, divertor: 70, vessel: 90, tf: 100, pf: 110, cryostat: 110 } },
     half: { scale: 1, override: { blanket: 90, divertor: 90, vessel: 90, tf: 95, pf: 90, cryostat: 90 } }
   };
@@ -341,7 +351,7 @@
       if (d < best) { best = d; ref = ms; }
     });
     return function () {
-      if (L && (!L.shown || L.opacity < 0.05)) return null;
+      if (L && (!L.shown || !L.group.visible || L.opacity < 0.05)) return null;
       out.copy(base);
       if (ref) out.add(ref.position);
       return out;

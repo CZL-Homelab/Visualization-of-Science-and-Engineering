@@ -33,6 +33,8 @@ jobs:
           for script in src/*.js; do node --check "$script"; done
       - name: Verify physics invariants
         run: node tests/check-physics.cjs
+      - name: Verify 3D geometry, framing and flow directions
+        run: node tests/check-geometry.cjs
       - name: Verify offline packaging
         run: node tests/check-build.cjs
       - name: Verify generated page is committed

@@ -72,19 +72,7 @@
   function sortedModules() { return modules.slice().sort(function (a, b) { return a.order - b.order; }); }
 
   function renderModuleList() {
-    var host = $('moduleList');
-    host.innerHTML = '';
-    sortedModules().forEach(function (def) {
-      var btn = ui.el('button', 'mod');
-      btn.type = 'button';
-      btn.setAttribute('aria-current', def.id === state.modId ? 'true' : 'false');
-      btn.dataset.mod = def.id;
-      btn.innerHTML = '<span class="mod-id">' + def.id + '</span><span>' +
-        '<span class="mod-title">' + def.title + '</span>' +
-        '<span class="mod-sub">' + (def.en || '') + '</span></span>';
-      btn.addEventListener('click', function () { openModule(def.id, 0); });
-      host.appendChild(btn);
-    });
+    window.CZLModuleList(sortedModules(), state.modId, openModule);
   }
 
   function openModule(id, sceneIndex) {
@@ -100,8 +88,9 @@
     state.scene = 0;
     var stageBody = $('stageBody');
     var panel = $('modulePanel');
-    stageBody.innerHTML = '';
-    panel.innerHTML = '';
+    stageBody.replaceChildren();
+    panel.replaceChildren();
+    stageBody.scrollTop = panel.scrollTop = 0;
     $('stageKicker').textContent = 'MODULE ' + def.id + ' / ' + (def.en || '').toUpperCase();
     $('stageTitle').textContent = def.title;
     $('stageSub').textContent = def.subtitle || '';
@@ -117,7 +106,8 @@
       state.inst = def.mount(ctx) || {};
     } catch (err) {
       console.error('模块挂载失败：' + def.id, err);
-      stageBody.innerHTML = '<div class="stage-error"><b>模块加载失败</b><p>' + String(err && err.message || err) + '</p></div>';
+      stageBody.innerHTML = '<div class="stage-error" role="alert"><b>模块加载失败</b><p></p></div>';
+      stageBody.querySelector('p').textContent = String(err && err.message || err);
       state.inst = {};
     }
     renderModuleList();
@@ -139,8 +129,9 @@
       b.title = (i + 1) + '. ' + scene.title;
       b.setAttribute('aria-label', '第 ' + (i + 1) + ' 幕：' + scene.title);
       b.addEventListener('click', function () {
+        pause();
         applyScene(i);
-        if (!state.playing) setStatus('手动模式', '');
+        setStatus('手动模式', '');
       });
       host.appendChild(b);
     });
@@ -155,6 +146,7 @@
     el.className = 'tr-status' + (cls ? ' ' + cls : '');
   }
   function updatePlayButton() {
+    $('playScenes').setAttribute('aria-pressed', String(state.playing));
     $('playScenes').textContent = state.playing ? '❚❚ 暂停' : '▶ 自动讲解';
     $('takeoverBtn').textContent = state.playing ? '⏸ 暂停讲解，我要自己试' : '▶ 继续自动讲解';
   }
@@ -435,22 +427,23 @@
     if (uniq.length < 4) return { ok: false, errors: ['至少需要 2 个内部数据点。'].concat(errors) };
     return { ok: true, x: uniq.map(function (p) { return p[0]; }), y: uniq.map(function (p) { return p[1]; }), n: uniq.length, errors: errors };
   }
-  function setImportStatus(html, cls) {
-    var el = $('importStatus');
-    el.className = 'import-status' + (cls ? ' ' + cls : '');
-    el.innerHTML = html;
-  }
+  var setImportStatus = window.CZLImportStatus;
   function handleImport(text, name) {
     var res = parseXY(text);
-    if (!res.ok) { setImportStatus('<b>无法载入。</b><br>' + res.errors.slice(0, 3).join('<br>'), 'err'); return; }
+    if (!res.ok) {
+      setImportStatus('无法载入。', 'err', { lines: res.errors.slice(0, 3) });
+      return;
+    }
     res.key = 'c' + Date.now();
     DL.data.custom = res;
-    var eq = DL.eqFor('custom');
-    var az = eq.azeotrope;
-    setImportStatus('<b>已载入 ' + res.n + ' 个点</b>（来源：' + name + '）' + (az ? '<br>曲线在 x ≈ ' + az.x.toFixed(3) + ' 穿过对角线：恒沸点，xD 不能越过。' : '') +
-      (res.errors.length ? '<br><span class="muted">跳过：' + res.errors.slice(0, 2).join('；') + '</span>' : '') +
-      '<br><button class="btn sm" type="button" id="useImport">在 McCabe–Thiele 中查看</button>', 'good');
-    $('useImport').addEventListener('click', function () {
+    var az = DL.eqFor('custom').azeotrope;
+    var useImport = setImportStatus('已载入 ' + res.n + ' 个点', 'good', {
+      source: name,
+      lines: az ? ['曲线在 x ≈ ' + az.x.toFixed(3) + ' 穿过对角线：恒沸点，xD 不能越过。'] : [],
+      warning: res.errors.length ? '跳过：' + res.errors.slice(0, 2).join('；') : '',
+      action: '在 McCabe–Thiele 中查看'
+    });
+    useImport.addEventListener('click', function () {
       openModule('C', 0);
       if (state.inst && state.inst.apply) state.inst.apply({ sys: 'custom' });
       $('lab').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -514,54 +507,28 @@
       }
     });
     // Any manual interaction inside the bench takes over from the director.
-    ['pointerdown', 'input', 'change'].forEach(function (ev) {
+    ['pointerdown', 'input', 'change', 'keydown'].forEach(function (ev) {
       $('lab').addEventListener(ev, function (e) {
         if (e.target.closest('.transport') || e.target.closest('.scene-dots') || e.target.closest('.scene-head')) return;
         if (!e.target.closest('#modulePanel') && !e.target.closest('#stageBody')) return;
-        takeover();
+        if (ev !== 'keydown' || !['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) takeover();
       }, true);
     });
     document.addEventListener('keydown', function (e) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
-      if (e.key === ' ' && e.target.closest && e.target.closest('#lab') && !e.target.closest('button')) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target.closest('input,textarea,select,button,a,summary,canvas,[contenteditable],.chart')) return;
+      var box = $('lab').getBoundingClientRect();
+      if (!e.target.closest('#lab') && (box.top > innerHeight / 2 || box.bottom < innerHeight / 2)) return;
+      if (e.key === ' ') {
         e.preventDefault();
-        if (state.playing) { pause(); setStatus('已暂停', ''); } else play();
+        if (!e.repeat) $('playScenes').click();
       }
-      if (e.target.closest && e.target.closest('#lab') && !/^(BUTTON)$/.test(document.activeElement.tagName)) {
-        if (e.key === 'ArrowRight') { pause(); nextScene(false); }
-        if (e.key === 'ArrowLeft') { pause(); prevScene(); }
-      }
+      if (e.key === 'ArrowRight') { e.preventDefault(); $('nextScene').click(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); $('prevScene').click(); }
     });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && state.playing) { pause(); setStatus('已暂停', ''); }
     });
-  }
-  function initDownload() {
-    $('downloadPage').addEventListener('click', function () {
-      var clone = document.documentElement.cloneNode(true);
-      ['heroColumn', 'heroChart', 'boilStrip', 'moduleList', 'stageBody', 'modulePanel', 'sceneDots', 'familyGrid', 'compTable', 'sysTable', 'dataSources', 'mythList'].forEach(function (id) {
-        var el = clone.querySelector('#' + id);
-        if (el) el.innerHTML = '';
-      });
-      clone.querySelectorAll('.chart-tip, .toast, .to-top').forEach(function (el) { el.remove(); });
-      ui.download('distillation-lab-offline.html', '<!doctype html>\n' + clone.outerHTML, 'text/html');
-      toast('已导出干净的离线副本（脚本会重新挂载实验）');
-    });
-  }
-  function initToTop() {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'to-top';
-    b.setAttribute('aria-label', '回到页面顶部');
-    b.innerHTML = '<span aria-hidden="true">↑</span><span class="to-top-label">顶部</span>';
-    document.body.appendChild(b);
-    function sync() { b.classList.toggle('show', (window.scrollY || window.pageYOffset) > 600); }
-    window.addEventListener('scroll', sync, { passive: true });
-    b.addEventListener('click', function () {
-      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-    });
-    sync();
   }
 
   function boot() {
@@ -573,13 +540,8 @@
     renderMyths();
     initImport();
     initTransport();
-    initDownload();
-    initToTop();
     $('buildStamp').textContent = 'Distillation Lab · Antoine + Raoult / NRTL / van Laar · 恒摩尔流 · Aspen Plus V15 对照 · 教学模型，非工程设计';
-    renderModuleList();
-    var hash = (location.hash || '').match(/^#module-([A-J])$/);
-    var first = hash ? hash[1] : (sortedModules()[0] && sortedModules()[0].id);
-    if (first) openModule(first, 0);
+    window.CZLLabModules(sortedModules(), openModule);
     setStatus('手动模式', '');
     updatePlayButton();
   }

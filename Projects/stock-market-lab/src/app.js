@@ -59,7 +59,7 @@
     host.innerHTML = '';
     var candles = SM.datasets.heroCandles();
     var closes = candles.map(function (c) { return c.c; });
-    var p = charts.palette();
+    var p = charts.tokens;
     var hiIdx = 0, loIdx = 0;
     candles.forEach(function (c, i) {
       if (c.h > candles[hiIdx].h) hiIdx = i;
@@ -73,8 +73,8 @@
         { name: 'MA30', values: core.ma(closes, 30), color: p.violet, width: 1 }
       ],
       markers: [
-        { index: hiIdx, price: candles[hiIdx].h, text: '4258.86', color: p.red, dir: 'down' },
-        { index: loIdx, price: candles[loIdx].l, text: '3574.27', color: p.green, dir: 'up' }
+        { index: hiIdx, price: candles[hiIdx].h, text: candles[hiIdx].h.toFixed(2), color: p.red, dir: 'down' },
+        { index: loIdx, price: candles[loIdx].l, text: candles[loIdx].l.toFixed(2), color: p.green, dir: 'up' }
       ],
       label: '示例周 K 线：上证指数形态的教学模拟'
     });
@@ -99,19 +99,7 @@
   function sortedModules() { return modules.slice().sort(function (a, b) { return a.order - b.order; }); }
 
   function renderModuleList() {
-    var host = $('moduleList');
-    host.innerHTML = '';
-    sortedModules().forEach(function (def) {
-      var btn = ui.el('button', 'mod' + (progress.done[def.id] ? ' done' : ''));
-      btn.type = 'button';
-      btn.setAttribute('aria-current', def.id === state.modId ? 'true' : 'false');
-      btn.dataset.mod = def.id;
-      btn.innerHTML = '<span class="mod-id">' + def.id + '</span><span>' +
-        '<span class="mod-title">' + def.title + '</span>' +
-        '<span class="mod-sub">' + (def.en || '') + '</span></span>';
-      btn.addEventListener('click', function () { openModule(def.id, 0); });
-      host.appendChild(btn);
-    });
+    window.CZLModuleList(sortedModules(), state.modId, openModule, progress.done);
     var done = sortedModules().filter(function (d) { return progress.done[d.id]; }).length;
     $('progressText').textContent = done + ' / ' + sortedModules().length;
     $('progressBar').style.width = (done / Math.max(1, sortedModules().length) * 100) + '%';
@@ -130,12 +118,16 @@
     state.scene = 0;
     var stageBody = $('stageBody');
     var panel = $('modulePanel');
-    stageBody.innerHTML = '';
-    panel.innerHTML = '';
+    stageBody.replaceChildren();
+    panel.replaceChildren();
+    stageBody.scrollTop = panel.scrollTop = 0;
     $('stageKicker').textContent = 'MODULE ' + def.id + ' / ' + (def.en || '').toUpperCase();
     $('stageTitle').textContent = def.title;
     $('stageSub').textContent = def.subtitle || '';
+    var sourceBadge = document.querySelector('#lab .sim-badge');
+    sourceBadge.textContent = 'SIMULATED';
     var ctx = {
+      sourceBadge: sourceBadge,
       stage: stageBody, panel: panel, id: def.id, def: def,
       sceneIndex: function () { return state.scene; },
       takeover: function () { takeover(); },
@@ -147,7 +139,8 @@
       state.inst = def.mount(ctx) || {};
     } catch (err) {
       console.error('模块挂载失败：' + def.id, err);
-      stageBody.innerHTML = '<div class="stage-error"><b>模块加载失败</b><p>' + String(err && err.message || err) + '</p></div>';
+      stageBody.innerHTML = '<div class="stage-error" role="alert"><b>模块加载失败</b><p></p></div>';
+      stageBody.querySelector('p').textContent = String(err && err.message || err);
       state.inst = {};
     }
     renderModuleList();
@@ -171,8 +164,9 @@
       b.title = (i + 1) + '. ' + scene.title;
       b.setAttribute('aria-label', '第 ' + (i + 1) + ' 幕：' + scene.title);
       b.addEventListener('click', function () {
+        pause();
         applyScene(i);
-        if (!state.playing) setStatus('手动模式', '');
+        setStatus('手动模式', '');
       });
       host.appendChild(b);
     });
@@ -190,6 +184,7 @@
   }
 
   function updatePlayButton() {
+    $('playScenes').setAttribute('aria-pressed', String(state.playing));
     $('playScenes').textContent = state.playing ? '❚❚ 暂停' : '▶ 自动讲解';
     $('takeoverBtn').textContent = state.playing ? '⏸ 暂停讲解，我要自己试' : '▶ 继续自动讲解';
   }
@@ -407,32 +402,31 @@
   /* ------------------------------------------------------------------ */
   /*  Data import                                                       */
   /* ------------------------------------------------------------------ */
-  function setImportStatus(html, cls) {
-    var el = $('importStatus');
-    el.className = 'import-status' + (cls ? ' ' + cls : '');
-    el.innerHTML = html;
-  }
-
+  var setImportStatus = window.CZLImportStatus;
   function handleImport(text, name) {
     var res;
     try { res = SM.datasets.parseImport(text, { sourceName: name || '粘贴内容' }); }
     catch (err) { setImportStatus('解析失败：' + (err.message || err), 'err'); return; }
     if (!res.ok) {
-      var errs = (res.errors || []).slice(0, 3).map(function (e) { return typeof e === 'string' ? e : ((e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e)); }).join('<br>');
-      setImportStatus('<b>无法载入。</b><br>' + (errs || '没有可用的数据行。'), 'err');
+      var lines = (res.errors || []).slice(0, 3).map(function (e) {
+        return typeof e === 'string' ? e : (e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e);
+      });
+      setImportStatus('无法载入。', 'err', { lines: lines.length ? lines : ['没有可用的数据行。'] });
       return;
     }
     SM.data.import = res;
     var first = res.candles[0], last = res.candles[res.candles.length - 1];
     var range = ui.fmt.date(first.t) + ' → ' + ui.fmt.date(last.t);
-    var warn = (res.warnings || []).length ? '<br><span class="muted">提示：' + res.warnings.slice(0, 3).join('；') + '</span>' : '';
-    setImportStatus('<b>已载入 ' + res.candles.length + ' 根 K 线</b>（来源：' + (name || '粘贴内容') + '）<br>' +
-      '时间范围 ' + range + ' · 时区按本地解释 · 币种/复权状态未说明<br>' +
-      '<button class="btn sm" type="button" id="useImport">在 K 线实验室查看</button>' + warn, 'good');
-    $('useImport').addEventListener('click', function () {
+    var useImport = setImportStatus('已载入 ' + res.candles.length + ' 根 K 线', 'good', {
+      source: name || '粘贴内容',
+      lines: ['时间范围 ' + range + ' · 时区按本地解释 · 币种/复权状态未说明'],
+      warning: (res.warnings || []).length ? '提示：' + res.warnings.slice(0, 3).join('；') : '',
+      action: '在 K 线实验室查看'
+    });
+    useImport.addEventListener('click', function () {
       openModule('B', 4);
-      $('lab').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setTimeout(function () { SM.bus.emit('sm:data', res); }, 60);
+      SM.bus.emit('sm:data', res);
+      $('lab').scrollIntoView({ block: 'start' });
     });
     SM.bus.emit('sm:data', res);
   }
@@ -492,58 +486,36 @@
       }
     });
     // Any interaction inside the lab bench counts as manual takeover.
-    ['pointerdown', 'input', 'change'].forEach(function (ev) {
+    ['pointerdown', 'input', 'change', 'keydown'].forEach(function (ev) {
       $('lab').addEventListener(ev, function (e) {
         if (e.target.closest('.transport') || e.target.closest('.scene-dots') || e.target.closest('.scene-head')) return;
         if (!e.target.closest('#modulePanel') && !e.target.closest('#stageBody')) return;
-        takeover();
+        if (ev !== 'keydown' || !['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) takeover();
       }, true);
     });
     document.addEventListener('keydown', function (e) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
-      if (e.key === ' ' && !e.target.closest('.chart')) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target.closest('input,textarea,select,button,a,summary,canvas,[contenteditable],.chart')) return;
+      var box = $('lab').getBoundingClientRect();
+      if (!e.target.closest('#lab') && (box.top > innerHeight / 2 || box.bottom < innerHeight / 2)) return;
+      if (e.key === ' ') {
         e.preventDefault();
-        if (state.playing) { pause(); setStatus('已暂停', ''); } else play();
+        if (!e.repeat) $('playScenes').click();
       }
+      if (e.key === 'ArrowRight') { e.preventDefault(); $('nextScene').click(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); $('prevScene').click(); }
     });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && state.playing) { pause(); setStatus('已暂停', ''); }
     });
   }
 
-  function initDownload() {
-    $('downloadPage').addEventListener('click', function () {
-      var clone = document.documentElement.cloneNode(true);
-      ['heroChart', 'indexStrip', 'moduleList', 'stageBody', 'modulePanel', 'sceneDots', 'quizMount'].forEach(function (id) {
-        var el = clone.querySelector('#' + id);
-        if (el) el.innerHTML = '';
-      });
-      clone.querySelectorAll('.chart-tip, .toast').forEach(function (el) { el.remove(); });
-      var html = '<!doctype html>\n' + clone.outerHTML;
-      SM.ui.download('stock-market-lab-offline.html', html, 'text/html;charset=utf-8');
-      toast('已导出干净的离线副本（脚本会重新挂载实验）');
-    });
-  }
 
   function initBuildStamp() {
+    $('sceneTotal').textContent = modules.reduce(function (n, mod) { return n + mod.scenes.length; }, 0);
     $('buildStamp').textContent = 'Stock Market Lab · 规则核对 ' + SM.rules.asOf + ' · 教学模拟 · 非投资建议';
   }
 
-  function initToTop() {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'to-top';
-    b.setAttribute('aria-label', '回到页面顶部');
-    b.innerHTML = '<span aria-hidden="true">↑</span><span class="to-top-label">顶部</span>';
-    document.body.appendChild(b);
-    function sync() { b.classList.toggle('show', (window.scrollY || window.pageYOffset) > 600); }
-    window.addEventListener('scroll', sync, { passive: true });
-    b.addEventListener('click', function () {
-      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-    });
-    sync();
-  }
 
   function boot() {
     initTheme();
@@ -553,12 +525,8 @@
     renderMyths();
     initImport();
     initTransport();
-    initDownload();
     initBuildStamp();
-    initToTop();
-    renderModuleList();
-    var first = sortedModules()[0];
-    if (first) openModule(first.id, 0);
+    window.CZLLabModules(sortedModules(), openModule);
     setStatus('手动模式', '');
     updatePlayButton();
   }

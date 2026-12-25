@@ -8,15 +8,56 @@ const motors=[
 {id:'induction',name:'三相异步电机',en:'AC · 鼠笼感应',sub:'三相旋转磁场 + 鼠笼转子感应电流',rotor:'定子磁场在鼠笼中感应电流',comm:'三相电流天然形成旋转磁场',relation:'电动时 n < nₛ，存在转差',usage:'泵、工业风机；耐用，效率可很高',hint:'提高负载，转差增加。黄色磁场指针逐渐超越转子上的白色标记；注意转差不是固定相位差。'},
 {id:'capacitor',name:'单相电容电机',en:'AC · 电容运转',sub:'主 / 副绕组 + 运行电容 + 鼠笼转子',rotor:'感应电流',comm:'电容使主副绕组电流错相',relation:'异步运行；磁场可含反向分量',usage:'传统落地扇、吊扇；绕组与电容配合',hint:'主副绕组在空间错开，电流在时间上错相。真实相位差由电容、绕组和负载共同决定，这里以 70° 示意。'},
 {id:'shaded',name:'罩极电机',en:'AC · 罩极启动',sub:'主线圈 + 短路铜环 + 鼠笼转子',rotor:'感应电流',comm:'罩极铜环使局部磁通滞后',relation:'异步；启动转矩较弱',usage:'小型排风设备；便宜、损耗通常较大',hint:'金色闭合铜环只包围磁极的一部分。局部磁通滞后，使磁通峰值从未罩极区向罩极区移动。'}];
-const state={motor:'bldc',playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,theta:0,rot:0,freq:25,load:40,explode:.62,field:true,labels:true,fan:false,section:true,yaw:-.28,pitch:.55,zoom:1,speed:1,tab:'structure'};
+const state={motor:'bldc',playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,theta:0,rot:0,freq:25,load:40,explode:.62,field:true,labels:true,particles:true,fan:false,section:true,yaw:-.28,pitch:.55,zoom:1,speed:1,tab:'structure'};
 let selected=motors[0],frame,last=0;
 const seq=[[1,-1,0],[1,0,-1],[0,1,-1],[-1,1,0],[-1,0,1],[0,-1,1]],seqNames=['A+ B−','A+ C−','B+ C−','B+ A−','C+ A−','C+ B−'];
-function sector(t){return Math.floor(((t%TAU+TAU)%TAU)/(TAU/6))%6}
+function sector(t) {
+  // Snap only round-off at commutation boundaries. Adding a full turn before
+  // flooring can otherwise put an exact 60° step back in the previous sector.
+  const steps = t / (TAU / 6);
+  const index = Math.floor(steps + 1e-10);
+  return (index % 6 + 6) % 6;
+}
 function isInd(){return ['induction','capacitor','shaded'].includes(state.motor)}
 function values(){let ns=60*state.freq;let s=state.motor==='induction'?.015+.09*state.load/100:state.motor==='capacitor'?.05+.20*state.load/100:state.motor==='shaded'?.12+.32*state.load/100:0;let nr=isInd()?ns*(1-s):ns; if(state.motor==='brushed')nr=state.freq/60*3000*(1-.24*state.load/100);return {ns,nr,s,angle:15+state.load*.32}}
 function currents(t){if(state.motor==='bldc')return seq[sector(t)];if(state.motor==='brushed')return [Math.cos(state.rot)>=0?1:-1,0,0];if(state.motor==='capacitor')return [Math.cos(t),.8*Math.cos(t-70*Math.PI/180),0];if(state.motor==='shaded')return [Math.cos(t),.55*Math.cos(t-.7),0];return [0,1,2].map(i=>Math.cos(t-i*TAU/3))}
 function phaseAngle(){return state.motor==='bldc'?sector(state.theta)*Math.PI/3-Math.PI/6:state.theta}
-function updateMetrics(){const v=values(),brush=state.motor==='brushed';$('#ns').textContent=brush?'—':Math.round(v.ns);$('#nr').textContent=Math.round(v.nr);$('#thirdLabel').textContent=isInd()?'转差率':brush?'换向方式':state.motor==='bldc'?'跟随角设定':'负载角';$('#thirdUnit').textContent=isInd()?'%':brush?'':'°';$('#slip').textContent=isInd()?(v.s*100).toFixed(1):brush?'机械':Math.round(v.angle);$('#status').textContent=selected.comm.includes('六步')?'电子六步换相':brush?'碳刷接触供电':isInd()?'感应产生转矩':'同步运行';$('#phaseLabel').textContent=state.motor==='bldc'?seqNames[sector(state.theta)]:brush?(Math.cos(state.rot)>=0?'转子电流 +':'转子电流 −'):state.motor==='capacitor'?'主相 / 副相':state.motor==='shaded'?'主磁通 / 滞后磁通':'A / B / C';$('#waveLabel').textContent=brush?'转子线圈电流 · 示意':state.motor==='shaded'?'局部磁通 · 归一化':'相电流 · 归一化';$('#freqLabel').textContent=brush?'等效电压指令':'电气频率';$('#freqOut').textContent=brush?Math.round(state.freq/60*100)+'%':state.freq+' Hz';$('#play').textContent=state.playing?'Ⅱ 暂停':'▶ 运行';$('#play').setAttribute('aria-pressed',state.playing);}
+// View the positive shaft end. Zero is up, positive angles turn towards +z.
+// The shaded pole has two local fluxes instead of a single revolving field.
+function motorField(cur) {
+  if (state.motor === 'shaded') return { angle: 0, length: 0 };
+  if (state.motor === 'brushed') return { angle: Math.PI, length: 1 };
+  if (state.motor === 'capacitor')
+    return { angle: Math.atan2(cur[1], cur[0]), length: Math.max(0.1, Math.hypot(cur[0], cur[1])) };
+  return { angle: phaseAngle(), length: 1 };
+}
+function workingPoint() {
+  const v = values(), brush = state.motor === 'brushed';
+  return {
+    field: brush ? '—' : Math.round(v.ns),
+    rotor: Math.round(v.nr),
+    label: isInd() ? '转差率' : brush ? '换向方式' : state.motor === 'bldc' ? '跟随角设定' : '负载角',
+    unit: isInd() ? '%' : brush ? '' : '°',
+    value: isInd() ? (v.s * 100).toFixed(1) : brush ? '机械' : Math.round(v.angle)
+  };
+}
+function updateMetrics(){
+  const point = workingPoint(), brush = state.motor === 'brushed';
+  $('#ns').textContent = point.field;
+  $('#nr').textContent = point.rotor;
+  $('#thirdLabel').textContent = point.label;
+  $('#thirdUnit').textContent = point.unit;
+  $('#slip').textContent = point.value;
+  $('#status').textContent = selected.comm.includes('六步') ? '电子六步换相' : brush ? '碳刷接触供电' : isInd() ? '感应产生转矩' : '同步运行';
+  $('#phaseLabel').textContent = state.motor === 'bldc' ? seqNames[sector(state.theta)]
+    : brush ? (Math.cos(state.rot) >= 0 ? '转子电流 +' : '转子电流 −')
+    : state.motor === 'capacitor' ? '主相 / 副相' : state.motor === 'shaded' ? '主磁通 / 滞后磁通' : 'A / B / C';
+  $('#waveLabel').textContent = brush ? '转子线圈电流 · 示意' : state.motor === 'shaded' ? '局部磁通 · 归一化' : '相电流 · 归一化';
+  $('#freqLabel').textContent = brush ? '等效电压指令' : '电气频率';
+  $('#freqOut').textContent = brush ? Math.round(state.freq / 60 * 100) + '%' : state.freq + ' Hz';
+  $('#play').textContent = state.playing ? 'Ⅱ 暂停' : '▶ 运行';
+  $('#play').setAttribute('aria-pressed', state.playing);
+}
 function choose(id){state.motor=id;selected=motors.find(m=>m.id===id);state.theta=0;state.rot=0;$('#motorTitle').textContent=selected.name;$('#motorSubtitle').textContent=selected.sub;$('#guideText').textContent=selected.hint;$$('.motorbutton').forEach(b=>{b.classList.toggle('active',b.dataset.motor===id);b.setAttribute('aria-pressed',b.dataset.motor===id)});renderLesson();updateMetrics();if(window.lab)lab.changeMotor(id);}
 $('#motorlist').innerHTML=motors.map((m,i)=>`<button class="motorbutton" data-motor="${m.id}" aria-pressed="false"><span class="num">0${i+1}</span><span><strong>${m.name}</strong><small>${m.en}</small></span></button>`).join('');
 $$('.motorbutton').forEach(b=>b.onclick=()=>choose(b.dataset.motor));
@@ -32,6 +73,6 @@ shaded:{intro:'一个短路铜环，让局部磁通慢半拍。',body:'定子每
 function renderLesson(){const l=lessons[state.motor];let left='',right='';if(state.tab==='structure'){left=`<h3>${l.intro}</h3><p>${l.body}</p><div class="flow">${l.flow.map((s,i)=>(i?'<i>→</i>':'')+'<span>'+s+'</span>').join('')}</div>`;right=`<h3>在模型中找一找</h3><ol>${l.parts.map(s=>'<li>'+s+'</li>').join('')}</ol><div class="callout"><b>模型边界</b> · 统一采用内转子结构便于比较。实际风扇也常用外转子。线圈匝数、磁极形状和尺寸经过简化。</div>`;}else if(state.tab==='motion'){left=`<h3>${l.intro}</h3>${l.motion.map((s,i)=>`<div class="stepcard"><b>0${i+1}</b><p>${s}</p></div>`).join('')}`;right=`<h3>连接到物理量</h3><div class="formula">${l.formula}</div><p>f 为绕组电气基波频率，p 为极对数，n 为机械转速。多极电机一个机械转周包含多个电周期。</p><div class="callout">动画约以每秒 0.1～0.8 圈慢放，屏幕旋转速度不等于显示的 rpm。所有模型处于假定稳态，未模拟启动、饱和、惯量或过载。</div>`;}else{left=`<h3>一个值得亲手验证的变化</h3><p>${l.exp}</p>${state.motor==='bldc'?'<div class="commutations">'+seqNames.map((s,i)=>`<button data-phase="${i}">0${i+1}<br>${s}</button>`).join('')+'</div>':''}<div class="callout"><b>建议顺序</b> · 暂停 → 轴向剖面 → 步进 → 打开磁场与标注 → 切换另一类型。</div>`;right=`<h3>风扇负载的另一层关系</h3><p>同一叶轮、近似相似工况下，风量 Q ∝ n，压升 Δp ∝ n²，轴功率 P ∝ n³。若转速降至 80%，理想相似工况的轴功率约降至 51.2%。</p><div class="formula">0.8³ = 0.512</div><p>实验台“轴端负载”是独立的教学输入；“显示风扇叶片”只帮助识别机械输出端，并不自动施加真实的空气阻力曲线。</p>`;}$('#lesson').innerHTML=`<div class="lesson-grid"><div class="prose">${left}</div><div class="prose">${right}</div></div>`;$$('[data-phase]').forEach(b=>b.onclick=()=>{window.lab?.manual();state.playing=false;state.theta=(Number(b.dataset.phase)+.5)*TAU/6;state.rot=phaseAngle()-values().angle*Math.PI/180;updateMetrics();});}
 
 function resize(canvas){const rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(rect.width*dpr)||canvas.height!==Math.round(rect.height*dpr)){canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr)}canvas.getContext('2d').setTransform(dpr,0,0,dpr,0,0);return [rect.width,rect.height]}
-function drawWave(){const c=$('#wave'),[w,h]=resize(c),cx=c.getContext('2d');cx.clearRect(0,0,w,h);cx.strokeStyle='#496070';cx.lineWidth=.6;cx.beginPath();cx.moveTo(0,h/2);cx.lineTo(w,h/2);cx.stroke();const brush=state.motor==='brushed',count=brush?1:['capacitor','shaded'].includes(state.motor)?2:3;for(let k=0;k<count;k++){cx.beginPath();for(let i=0;i<=180;i++){const t=i/180*TAU;let val;if(state.motor==='bldc')val=seq[sector(t)][k];else if(brush)val=Math.cos(t)>=0?1:-1;else if(state.motor==='capacitor')val=k?.8*Math.cos(t-70*Math.PI/180):Math.cos(t);else if(state.motor==='shaded')val=k?.55*Math.cos(t-.7):Math.cos(t);else val=Math.cos(t-k*TAU/3);let x=i/180*w,y=h/2-val*h*.35;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.strokeStyle=['#f28a7e','#72aaf0','#8fe0b3'][k];cx.lineWidth=1.6;cx.stroke()}let x=(((brush?state.rot:state.theta)%TAU+TAU)%TAU)/TAU*w;cx.strokeStyle='#f4d776';cx.beginPath();cx.moveTo(x,2);cx.lineTo(x,h-2);cx.stroke()}
+function drawWave(){const c=$('#wave'),[w,h]=resize(c),cx=c.getContext('2d');cx.clearRect(0,0,w,h);const style=getComputedStyle(document.documentElement), ink=name=>style.getPropertyValue('--'+name).trim();cx.strokeStyle=ink('line');cx.lineWidth=.6;cx.beginPath();cx.moveTo(0,h/2);cx.lineTo(w,h/2);cx.stroke();const brush=state.motor==='brushed',count=brush?1:['capacitor','shaded'].includes(state.motor)?2:3;for(let k=0;k<count;k++){cx.beginPath();for(let i=0;i<=180;i++){const t=i/180*TAU;let val;if(state.motor==='bldc')val=seq[sector(t)][k];else if(brush)val=Math.cos(t)>=0?1:-1;else if(state.motor==='capacitor')val=k?.8*Math.cos(t-70*Math.PI/180):Math.cos(t);else if(state.motor==='shaded')val=k?.55*Math.cos(t-.7):Math.cos(t);else val=Math.cos(t-k*TAU/3);let x=i/180*w,y=h/2-val*h*.35;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.strokeStyle=ink(['red','blue','green'][k]);cx.lineWidth=1.6;cx.stroke()}let x=(((brush?state.rot:state.theta)%TAU+TAU)%TAU)/TAU*w;cx.strokeStyle=ink('yellow');cx.beginPath();cx.moveTo(x,2);cx.lineTo(x,h-2);cx.stroke()}
 
 function energy(){let p=+$('#shaftPower').value,e=+$('#efficiency').value/100,pin=p/e,loss=pin-p;$('#shaftOut').textContent=p+' W';$('#effOut').textContent=Math.round(e*100)+'%';const cats=[['轴输出',p,'#78d6ce'],['绕组损耗',loss*.42,'#f1ab7e'],['铁芯损耗',loss*.24,'#db8398'],['其他损耗',loss*.34,'#8eabdc']];$('#lossbar').innerHTML=cats.map(([n,v,c])=>`<div style="width:${v/pin*100}%;background:${c}" title="${n} ${v.toFixed(1)} W">${v/pin>.15?(v/pin*100).toFixed(0)+'%':''}</div>`).join('');$('#lossbar').setAttribute('aria-label',cats.map(([n,v])=>n+v.toFixed(1)+'W').join('，'));$('#losslegend').innerHTML=cats.map(([n,v,c])=>`<span><i class="dot" style="background:${c}"></i>${n} ${v.toFixed(1)} W</span>`).join('');$('#pin').textContent=pin.toFixed(1)+' W';$('#heat').textContent=loss.toFixed(1)+' W';$('#cost').textContent=(pin*8/1000).toFixed(3)+' 度'}$('#shaftPower').oninput=$('#efficiency').oninput=energy;

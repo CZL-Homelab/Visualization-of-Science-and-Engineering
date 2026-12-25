@@ -555,6 +555,16 @@
 
   /* ---------------- misc ---------------- */
 
+  // Snapshots list each side from its best quote outward. Accumulate
+  // independently, retaining that order even on the descending bid side.
+  function cumulativeDepth(levels) {
+    var total = 0;
+    return levels.map(function (level) {
+      total += level.qty;
+      return { price: level.price, qty: level.qty, cumulative: total };
+    });
+  }
+
   function quantile(values, p) {
     var a = values.slice().sort(function (x, y) { return x - y; });
     if (!a.length) return null;
@@ -589,6 +599,7 @@
     capWeightedLevel: capWeightedLevel, etfNAV: etfNAV, premiumPct: premiumPct,
     aggregate: aggregate, bucketStart: bucketStart, periodLabel: periodLabel,
     validateOHLC: validateOHLC, candleType: candleType, candleAnatomy: candleAnatomy,
+    cumulativeDepth: cumulativeDepth,
     aggregateStats: aggregateStats, quantile: quantile, correlation: correlation,
     INTRADAY: INTRADAY, PERIODS: PERIODS, PERIOD_LABEL: PERIOD_LABEL, isValidNum: isValidNum
   };

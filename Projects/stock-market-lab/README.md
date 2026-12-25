@@ -51,20 +51,22 @@ python3 -m http.server 8766 --bind 127.0.0.1
 | **I ETF 与长期投资** | 构造指数与 ETF；调相关性、费率、分红、定投与汇率；跑固定种子蒙特卡洛 | 分散、跟踪、费用拖累、总收益、复利 |
 | **J 同步对比实验室** | 10 组并排实验：A 股/美股、日 K/周 K、红阳/绿阴、IPO/二级市场、高估/低估、满仓/满融、放量/缩量、分红/回购、拆股/增发、单股/ETF | 在相同初始条件下只改一个变量 |
 
-每个模块都有约 6–10 幕自动讲解、可暂停/上一步/下一步/重播、中文旁白（可选）和 3–4 道理解检验题。**任何手动操作都会立即接管并暂停自动讲解**，不会在几秒后被覆盖。
+10 个模块共 66 幕自动讲解，支持暂停、上一幕、下一幕、重播和可选中文旁白，并配有理解检验题。**任何手动操作都会立即接管并暂停自动讲解**，不会在几秒后被覆盖。
 
 ---
 
 ## 操作方式
 
-- **自动讲解**：底部 ▶ 播放；`空格` 暂停/继续；← → 切换幕；↺ 重播当前幕。
+- **自动讲解**：底部 ▶ 播放；`空格` 暂停/继续；← → 切换幕；↺ 重播当前模块。手动选择幕序号会暂停自动播放。
 - **手动实验**：拖动右侧滑块、输入精确数值、点击市场/周期/指标切换。所有读数即时更新。
-- **K 线图**：悬停查看 OHLC 与涨跌幅；拖动平移；滚轮缩放；双击复位；聚焦后可用方向键与 `+`/`-`。
+- **K 线图**支持悬停读数、拖动平移和双击复位。先聚焦图表，再用滚轮、方向键或 `+` / `-` 操作。
+- **单根 K 线**的四个手柄在价格重合时仍可单独选择。方向键每次调 0.1 元，`PageUp` / `PageDown` 调 1 元，`Home` / `End` 移到范围边界。
+- **订单簿**中点选买卖五档的价格或深度图，查看本档与从最优价到这一档的累计数量。图表支持方向键选档。
 - **恢复默认**：每个实验面板底部有“恢复默认”按钮；切换模块不会残留上一个模块的状态。
 - **深浅色**：右上角切换；首次访问跟随系统，选择写入共享键 `czl-lab-theme`，图表随主题重绘。
-- **返回与切换**：顶栏左侧 `Lab Projects` 返回项目目录；页脚前的“换一个实验室”目录可切换到其他实验室或返回项目目录；滚动超过 600px 后右下角出现“↑ 顶部”按钮。
+- **返回与切换**：顶栏左侧 `Lab Projects` 返回项目目录；页脚前的“换一个实验室”目录可切换到其他实验室或返回项目目录；“↑ 顶部”按钮在实验台操作区自动避让。
 - **导入数据**：页面下方“数据”区可粘贴或选择本地 CSV/JSON；导入后会标明来源、时间范围、时区、币种、复权与缺失情况。导入数据与模拟数据不会混在同一张图里。
-- **离线保存**：右上角“离线网页”会下载当前页面的单文件副本。
+- **离线保存**：右上角“离线下载”会保存原始实验，不会把导入的行情、当前参数或答题状态写进文件。
 
 移动端（390×844）为单列布局，图表与参数面板依次排列；触控可拖动/缩放 K 线。
 
@@ -183,7 +185,7 @@ stock-market-lab/
 ```sh
 python3 build.py                 # 生成 index.html
 node --check src/core.js         # 或循环检查 src/*.js src/modules/*.js
-node tests/check-finance.cjs     # 38+ 条金融不变量
+node tests/check-finance.cjs     # 40 条金融不变量
 node tests/check-build.cjs       # 离线、无远程资源、10 个模块
 git diff --check
 ```
@@ -191,7 +193,7 @@ git diff --check
 CI 在 `.github/workflows/stock-market-lab.yml` 中执行上述构建、语法、金融与封装检查，并验证 `index.html` 已提交。Pages 工作流会先构建本项目，再由 `scripts/build_site.py` 复制到 `_site/stock-market-lab/`。
 
 - 目标地址：<https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/stock-market-lab/>（以实际部署为准）。
-- 目录页条目：`site/projects.json`；预览图：`assets/stock-preview.svg`。
+- 目录页条目：`site/projects.json`；预览图：`assets/stock-market-lab.webp`。
 
 ---
 
@@ -222,7 +224,9 @@ CI 在 `.github/workflows/stock-market-lab.yml` 中执行上述构建、语法�
 
 Everything runs in the browser from one self-contained `index.html`; there is no backend, API key, CDN, web font or npm dependency. Built with plain HTML/CSS/JavaScript and Canvas/SVG. Market data is deterministic simulation and is labelled as such. Rule constants carry an `asOf` date (currently **2026-10-31**) and cite official sources; they can change.
 
-Build and test:
+The ten modules contain 66 guided scenes. In B1, focus an OHLC handle and adjust the price with the arrow keys (0.1), Page Up or Page Down (1), Home or End. Select a quote in D1 to compare its size with cumulative depth on the same side of the book. Selecting a scene pauses the tour. Offline downloads exclude imported prices and session state.
+
+### Build and test
 
 ```sh
 python3 build.py

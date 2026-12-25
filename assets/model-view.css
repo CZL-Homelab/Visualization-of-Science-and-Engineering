@@ -1,0 +1,75 @@
+/* Engineering viewport. Labels occupy two rails outside the model's fit box. */
+.model-stack{display:flex;flex-direction:column;gap:9px;flex:1;min-width:0;min-height:0}
+.viewtabs{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.viewtabs button,.gl-toolbar button,.gl-toolbar select{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;
+  padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);
+  color:var(--muted);font:550 12px/1.35 var(--sans);cursor:pointer;white-space:nowrap;
+}
+.viewtabs button:hover,.gl-toolbar button:hover,.gl-toolbar select:hover{border-color:var(--cyan);color:var(--text)}
+.viewtabs button.on,.gl-toolbar button[aria-pressed="true"]{
+  border-color:color-mix(in srgb,var(--cyan) 55%,var(--line));color:var(--cyan);background:var(--tint);
+}
+.viewtabs button:disabled{cursor:default;opacity:.65}
+.model-note{font:12px/1.6 var(--sans);color:var(--muted);margin-inline-start:6px}
+.glhost,.chart.glhost{
+  height:auto;display:flex;flex-direction:column;flex:1;min-width:0;min-height:380px;
+  overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--panel);
+  container-name:model;container-type:inline-size;
+}
+.gl-viewport{
+  position:relative;isolation:isolate;flex:1;min-height:230px;overflow:hidden;
+  background:radial-gradient(ellipse at 53% 48%,var(--panel-3),var(--panel-2) 74%);
+}
+.gl-viewport::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle,var(--grid-strong) .7px,transparent 1px) 50% 50%/18px 18px;
+  mask-image:radial-gradient(ellipse,#0000 20%,#000);
+}
+.gl-viewport canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.gl-viewport canvas:active{cursor:grabbing}
+.gl-viewport canvas:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
+.gl-toolbar{
+  display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:9px 10px;border-top:1px solid var(--line-soft);
+}
+.gl-toolbar svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+.gl-toolbar button.gl-icon{padding:5px;width:32px}
+.gl-toolbar .gl-reset{margin-left:auto}
+.gl-toolbar select{width:auto;max-width:10em;appearance:auto;padding:4px 5px;min-width:0}
+.gl-readout{padding:0 12px 7px;font:12px/1.65 var(--sans);color:var(--text);font-variant-numeric:tabular-nums}
+.gl-legend{display:flex;gap:6px 15px;flex-wrap:wrap;padding:0 12px 10px;color:var(--muted);font:11.5px/1.5 var(--sans)}
+.gl-legend span{display:inline-flex;gap:6px;align-items:center}
+.gl-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1px #02122126}
+.gl-dialog{
+  width:96vw;height:94svh;max-width:1900px;max-height:1240px;color:var(--text);
+  background:var(--panel);border:1px solid var(--line);padding:0;border-radius:14px;overflow:auto;
+}
+.gl-dialog::backdrop{background:#040c17ae;backdrop-filter:blur(6px)}
+.gl-dialog>.glhost{height:100%;border:0}
+html:has(.gl-dialog[open]){overflow:hidden}
+@container model (max-width:570px){
+  .gl-label{font-size:11px;padding:4px 6px}
+  .gl-toolbar{gap:4px;padding:8px}
+  .gl-toolbar button,.gl-toolbar select{padding:5px 8px;font-size:11.5px}
+  .gl-toolbar .gl-reset{margin-left:0}
+  .gl-readout{font-size:11.5px}
+  .gl-legend{font-size:11px;gap:5px 10px}
+}
+@media(max-width:1180px){.glhost,.chart.glhost{min-height:480px}}
+@media(max-width:600px){
+  .glhost,.chart.glhost{min-height:456px}
+  .gl-toolbar button,.gl-toolbar select{min-height:36px}
+  .gl-toolbar button.gl-icon{width:36px}
+}
+@container model (max-width:440px){
+  .gl-toolbar{justify-content:space-between}
+  .gl-toolbar .gl-reset{margin-left:auto}
+  .gl-toolbar button.gl-icon{flex:1}
+  .gl-toolbar::before{content:"";order:1;flex-basis:100%;height:0}
+  .gl-toolbar button.gl-icon{order:2}
+}
+
+.model-parameters{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px}
+.model-parameters .pgroup+.pgroup{margin-top:10px}
+.model-parameters .seg button{min-height:34px}
+@media(max-width:900px){.model-stack>.glhost{flex:0 0 460px}}

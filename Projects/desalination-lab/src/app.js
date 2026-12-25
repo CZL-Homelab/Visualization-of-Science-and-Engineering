@@ -54,13 +54,16 @@
     var host = $('heroChart');
     if (!host) return;
     var ladder = sim.salinityLadder();
+    host.setAttribute('aria-label', '含盐量示例（毫克/升）' + ladder.map(function (r) {
+      return r.name + ' ' + r.tds;
+    }).join('，'));
     charts.bars(host, {
       labels: ladder.map(function (r) { return r.name; }),
       values: ladder.map(function (r) { return r.tds; }),
       colors: ladder.map(function (r) { return r.color; }),
       log: true,
       threshold: 500,
-      thresholdLabel: '饮用水参考 500 mg/L',
+      thresholdLabel: '口感参考 500 mg/L',
       valueFormat: function (v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v); },
       yFormat: function (v) { return v >= 1000 ? (v / 1000) + 'k' : String(v); },
       label: 'TDS mg/L · 对数轴'
@@ -84,19 +87,7 @@
   function sortedModules() { return modules.slice().sort(function (a, b) { return a.order - b.order; }); }
 
   function renderModuleList() {
-    var host = $('moduleList');
-    host.innerHTML = '';
-    sortedModules().forEach(function (def) {
-      var btn = ui.el('button', 'mod' + (progress.done[def.id] ? ' done' : ''));
-      btn.type = 'button';
-      btn.setAttribute('aria-current', def.id === state.modId ? 'true' : 'false');
-      btn.dataset.mod = def.id;
-      btn.innerHTML = '<span class="mod-id">' + def.id + '</span><span>' +
-        '<span class="mod-title">' + def.title + '</span>' +
-        '<span class="mod-sub">' + (def.en || '') + '</span></span>';
-      btn.addEventListener('click', function () { openModule(def.id, 0); });
-      host.appendChild(btn);
-    });
+    window.CZLModuleList(sortedModules(), state.modId, openModule, progress.done);
     var done = sortedModules().filter(function (d) { return progress.done[d.id]; }).length;
     $('progressText').textContent = done + ' / ' + sortedModules().length;
     $('progressBar').style.width = (done / Math.max(1, sortedModules().length) * 100) + '%';
@@ -115,8 +106,9 @@
     state.scene = 0;
     var stageBody = $('stageBody');
     var panel = $('modulePanel');
-    stageBody.innerHTML = '';
-    panel.innerHTML = '';
+    stageBody.replaceChildren();
+    panel.replaceChildren();
+    stageBody.scrollTop = panel.scrollTop = 0;
     $('stageKicker').textContent = 'MODULE ' + def.id + ' / ' + (def.en || '').toUpperCase();
     $('stageTitle').textContent = def.title;
     $('stageSub').textContent = def.subtitle || '';
@@ -132,7 +124,8 @@
       state.inst = def.mount(ctx) || {};
     } catch (err) {
       console.error('模块挂载失败：' + def.id, err);
-      stageBody.innerHTML = '<div class="stage-error"><b>模块加载失败</b><p>' + String(err && err.message || err) + '</p></div>';
+      stageBody.innerHTML = '<div class="stage-error" role="alert"><b>模块加载失败</b><p></p></div>';
+      stageBody.querySelector('p').textContent = String(err && err.message || err);
       state.inst = {};
     }
     renderModuleList();
@@ -156,8 +149,9 @@
       b.title = (i + 1) + '. ' + scene.title;
       b.setAttribute('aria-label', '第 ' + (i + 1) + ' 幕：' + scene.title);
       b.addEventListener('click', function () {
+        pause();
         applyScene(i);
-        if (!state.playing) setStatus('手动模式', '');
+        setStatus('手动模式', '');
       });
       host.appendChild(b);
     });
@@ -175,6 +169,7 @@
   }
 
   function updatePlayButton() {
+    $('playScenes').setAttribute('aria-pressed', String(state.playing));
     $('playScenes').textContent = state.playing ? '❚❚ 暂停' : '▶ 自动讲解';
     $('takeoverBtn').textContent = state.playing ? '⏸ 暂停讲解，我要自己试' : '▶ 继续自动讲解';
   }
@@ -413,58 +408,35 @@
         if (sc) speak(sc.title + '。' + stripTags(sc.body || ''));
       }
     });
-    ['pointerdown', 'input', 'change'].forEach(function (ev) {
+    ['pointerdown', 'input', 'change', 'keydown'].forEach(function (ev) {
       $('lab').addEventListener(ev, function (e) {
         if (e.target.closest('.transport') || e.target.closest('.scene-dots') || e.target.closest('.scene-head')) return;
         if (!e.target.closest('#modulePanel') && !e.target.closest('#stageBody')) return;
-        takeover();
+        if (ev !== 'keydown' || !['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) takeover();
       }, true);
     });
     document.addEventListener('keydown', function (e) {
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target.closest('input,textarea,select,button,a,summary,canvas,[contenteditable],.chart')) return;
+      var box = $('lab').getBoundingClientRect();
+      if (!e.target.closest('#lab') && (box.top > innerHeight / 2 || box.bottom < innerHeight / 2)) return;
       if (e.key === ' ') {
         e.preventDefault();
-        if (state.playing) { pause(); setStatus('已暂停', ''); } else play();
+        if (!e.repeat) $('playScenes').click();
       }
+      if (e.key === 'ArrowRight') { e.preventDefault(); $('nextScene').click(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); $('prevScene').click(); }
     });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && state.playing) { pause(); setStatus('已暂停', ''); }
     });
   }
 
-  function initDownload() {
-    $('downloadPage').addEventListener('click', function () {
-      var clone = document.documentElement.cloneNode(true);
-      ['heroChart', 'indexStrip', 'moduleList', 'stageBody', 'modulePanel', 'sceneDots', 'quizMount'].forEach(function (id) {
-        var el = clone.querySelector('#' + id);
-        if (el) el.innerHTML = '';
-      });
-      clone.querySelectorAll('.chart-tip, .toast').forEach(function (el) { el.remove(); });
-      var html = '<!doctype html>\n' + clone.outerHTML;
-      DL.ui.download('desalination-lab-offline.html', html, 'text/html;charset=utf-8');
-      toast('已导出干净的离线副本（脚本会重新挂载实验）');
-    });
-  }
 
   function initBuildStamp() {
     $('buildStamp').textContent = 'Desalination Lab · 口径核对 ' + DL.reference.asOf + ' · 教学模型 · 非工程仿真';
   }
 
-  function initToTop() {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'to-top';
-    b.setAttribute('aria-label', '回到页面顶部');
-    b.innerHTML = '<span aria-hidden="true">↑</span><span class="to-top-label">顶部</span>';
-    document.body.appendChild(b);
-    function sync() { b.classList.toggle('show', (window.scrollY || window.pageYOffset) > 600); }
-    window.addEventListener('scroll', sync, { passive: true });
-    b.addEventListener('click', function () {
-      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-    });
-    sync();
-  }
 
   function boot() {
     initTheme();
@@ -473,12 +445,8 @@
     renderRules();
     renderMyths();
     initTransport();
-    initDownload();
     initBuildStamp();
-    initToTop();
-    renderModuleList();
-    var first = sortedModules()[0];
-    if (first) openModule(first.id, 0);
+    window.CZLLabModules(sortedModules(), openModule);
     setStatus('手动模式', '');
     updatePlayButton();
   }

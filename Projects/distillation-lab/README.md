@@ -2,7 +2,7 @@
 
 **用可调参数的相图、动画塔板与对照实验，理解各种精馏为什么这样设计。**
 
-*单文件离线 · 零运行时依赖 · MIT 许可*
+*单文件离线 · 三维引擎已内嵌 · MIT 许可*
 
 Distillation Lab 是 [科学与工程可视化](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/) 中的化工分离教学项目。它从两种液体的蒸气压出发，依次拆开闪蒸、简单蒸馏、连续精馏与间歇精馏，再走到共沸、变压、萃取、减压、水蒸气蒸馏和原油常压塔。每个模块都要求你亲手改参数，看相图、塔板组成、级数和能耗如何一起变化。
 
@@ -54,9 +54,15 @@ python3 -m http.server 8766 --bind 127.0.0.1   # 或直接双击 index.html
 - **联动**：模块 C 与首屏中，悬停塔板会高亮 McCabe–Thiele 图上的同一级，反之亦然。
 - **深浅色**：右上角切换；未手动选择时跟随系统并实时响应，手动选择写入共享键 `czl-lab-theme`，页脚“主题：跟随系统”可恢复自动。主题与入场动效由仓库公共的 `assets/theme.js`、`assets/entry.js` 在构建时内嵌（入场约 1.6 秒，可跳过、可在顶栏回放，减少动态效果时不播放）。
 - **自定义平衡数据**：页面下方可粘贴或选择 CSV（两列 x, y），载入后模块 A 与 C 多出“导入数据”体系。数据只在当前浏览器中使用，不上传。
-- **离线保存**：右上角“离线网页”下载当前页面的单文件副本。
+- **离线保存**：右上角“离线下载”保存可独立运行的原始实验，不包含临时参数或导入记录。
 
 移动端（390×844）为单列布局：图表、讲解与参数面板依次排列。
+
+### 观察塔内件
+
+进入 [模块 H](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/distillation-lab/index.html#module-H) 的“3D 塔内件”，依次切换筛板、浮阀和散堆填料。降低气速看筛孔漏液，逐渐提高气速看雾沫夹带和液泛。上升蒸汽和下行液体与“2D 流动示意”共用同一组参数。模型定性展示接触状态，操作边界和液滴运动均为示意。
+
+拖动或用方向键旋转，双指、聚焦后的滚轮或 `+` / `-` 缩放，`Home` 复位。工具栏可切换视角、标注、剖切、暂停与放大查看。窄屏把参数移到模型旁，WebGL 不可用时保留二维图和全部计算。
 
 ## 项目导航
 
@@ -146,6 +152,7 @@ distillation-lab/
     ui.js               参数面板控件与格式化
     plots.js            SVG 图表：通用坐标系、McCabe–Thiele、T–x–y
     column.js           Canvas 动画精馏塔（连续/间歇）
+    internals-3d.js     H 塔内件、气液接触与操作状态示意
     registry.js         模块注册、事件总线、体系选择
     modules/            A–J 十个教学模块，各含 scenes / mount
     app.js              导航、自动导演、主题、物性表、误区、导入
@@ -154,7 +161,7 @@ distillation-lab/
     check-build.cjs     单文件离线封装、主题与导航约定、模块完整性
 ```
 
-- 无框架、无打包器、无第三方运行时依赖；`build.py` 只做字符串内联与安全检查。
+- 构建只需 Python 标准库。模块 H 在构建时复用 [本地 Three.js](../desalination-lab/vendor/three.min.js) 及 [MIT 许可](../desalination-lab/vendor/THREE-LICENSE.txt)，连同公共模型控件一起内嵌，不访问 CDN。
 - 图表用 SVG（颜色写成 CSS 变量，切换主题无需重绘）；塔与塔板动画用 Canvas 2D，离开视口、页面隐藏或 `prefers-reduced-motion` 时停止。
 - 每个模块通过 `DL.registerModule({...})` 注册，导演通过 `scenes[].patch` 驱动状态；所有公式只在 `thermo.js` 中实现。
 
@@ -168,17 +175,19 @@ node tests/check-build.cjs
 git diff --check
 ```
 
-CI 在 `.github/workflows/distillation-lab.yml` 中执行构建、语法、不变量与封装检查，并验证 `index.html` 已提交；Pages 工作流先构建本项目，再由 `scripts/build_site.py` 复制到 `_site/distillation-lab/`。目标地址：<https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/distillation-lab/>（以实际部署为准）。目录条目：`site/projects.json`；预览图：`assets/distillation-preview.svg`。
+CI 在 `.github/workflows/distillation-lab.yml` 中执行构建、语法、不变量与封装检查，并验证 `index.html` 已提交；Pages 工作流先构建本项目，再由 `scripts/build_site.py` 复制到 `_site/distillation-lab/`。目标地址：<https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/distillation-lab/>（以实际部署为准）。目录条目：`site/projects.json`；预览图：`assets/distillation-lab.webp`。
 
 ---
 
 ## English
 
-**Distillation Lab** is the chemical-engineering separation lab of the CZL-Homelab *Visualization of Science and Engineering* collection. It is a single offline HTML file with no runtime dependencies.
+**Distillation Lab** is the chemical-engineering separation lab of the CZL-Homelab *Visualization of Science and Engineering* collection. The offline HTML file includes the local Three.js build and its MIT license from `../desalination-lab/vendor/`.
 
 ### Modules
 
-A — vapour–liquid equilibrium (vapour pressure; bubble and dew points with the first bubble and first drop; the two-phase region, tie lines and the lever rule; K-values, relative volatility and its effect on N_min; azeotropes); B — flash vs simple (Rayleigh) distillation; C — continuous column with McCabe–Thiele and an animated column linked stage-by-stage; D — reflux, energy and the Fenske–Underwood–Gilliland shortcut with an illustrative cost optimum; E — batch distillation (simple, constant reflux, constant distillate composition); F — azeotropes and pressure-swing, extractive and heterogeneous azeotropic distillation; G — vacuum and steam distillation; H — tray/packing internals, operating window, Murphree efficiency and HETP; I — crude-oil atmospheric distillation, TBP curves and cut points; J — nine synchronized comparisons, the last one setting the simplified model against an Aspen RadFrac column. Each module has 6–9 guided scenes and optional speech; any manual input takes over from the guided tour. This is a popular-science lab: there are no quizzes, questions, scores or progress tracking.
+A — vapour–liquid equilibrium (vapour pressure; bubble and dew points with the first bubble and first drop; the two-phase region, tie lines and the lever rule; K-values, relative volatility and its effect on N_min; azeotropes); B — flash vs simple (Rayleigh) distillation; C — continuous column with McCabe–Thiele and an animated column linked stage-by-stage; D — reflux, energy and the Fenske–Underwood–Gilliland shortcut with an illustrative cost optimum; E — batch distillation (simple, constant reflux, constant distillate composition); F — azeotropes and pressure-swing, extractive and heterogeneous azeotropic distillation; G — vacuum and steam distillation; H — tray/packing internals, operating window, Murphree efficiency and HETP; I — crude-oil atmospheric distillation, TBP curves and cut points; J — nine synchronized comparisons, the last one setting the simplified model against an Aspen RadFrac column. The ten modules have 79 guided scenes in total and optional speech; any manual input takes over from the guided tour. This is a popular-science lab: there are no quizzes, questions, scores or progress tracking.
+
+In [module H](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/distillation-lab/index.html#module-H), switch between 2D flow and 3D internals. Inspect a sieve tray, moving valves and random packing. Change vapour and liquid loads to see weeping, entrainment and flooding. Both views share the same qualitative operating window. Drag or use the arrow keys to turn the model, pinch or use `+` / `-` to zoom and press `Home` to reset. The 2D view and calculations remain available without WebGL.
 
 ### Models and limits
 

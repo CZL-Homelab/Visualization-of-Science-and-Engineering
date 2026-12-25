@@ -24,7 +24,7 @@
 
   function mount(ctx) {
     var st = Object.assign({}, DEFAULT);
-    var p = charts.palette();
+    var p = charts.tokens;
     var stage = ctx.stage, panel = ctx.panel;
     var views = {}, blocks = {}, M = {}, F = {}, C = {}, E = {};
 

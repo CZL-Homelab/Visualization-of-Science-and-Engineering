@@ -12,31 +12,14 @@
     var panel = ctx.panel;
 
     /* ---------------- plant flow diagram ---------------- */
-    var wrap = ui.el('div');
-    wrap.style.cssText = 'display:flex;flex-direction:column;gap:10px;flex:1;min-height:0';
+    var wrap = ui.el('div', 'model-stack');
     var tabRow = ui.el('div', 'viewtabs');
-    var btn2d = ui.el('button'); btn2d.type = 'button'; btn2d.className = 'on'; btn2d.textContent = '2D 整厂流程';
-    var btn3d = ui.el('button'); btn3d.type = 'button'; btn3d.textContent = '3D 厂区巡览';
-    tabRow.appendChild(btn2d); tabRow.appendChild(btn3d);
     var flowHost = ui.el('div', 'chart');
     flowHost.style.cssText = 'flex:1;min-height:210px';
     var statHost = ui.el('div', 'chart');
     statHost.style.cssText = 'flex:0 0 110px;height:110px;min-height:110px';
     var glHost = ui.el('div', 'chart');
-    glHost.style.cssText = 'flex:1;min-height:210px;display:none';
-    var gl3d = null;
-    function setMode(three) {
-      flowHost.style.display = three ? 'none' : '';
-      statHost.style.display = three ? 'none' : '';
-      glHost.style.display = three ? '' : 'none';
-      if (three && !gl3d) gl3d = DL.gl.plant(glHost, function () { var pl = sim.plant({ feed: 100000, recovery: st.recovery / 100, rejection: 0.993, calcium: st.calcium }); return { recovery: st.recovery / 100, brineTds: pl.bal.Cb }; });
-      btn2d.className = three ? '' : 'on';
-      btn3d.className = three ? 'on' : '';
-      btn2d.setAttribute('aria-pressed', String(!three));
-      btn3d.setAttribute('aria-pressed', String(three));
-    }
-    btn2d.addEventListener('click', function () { setMode(false); });
-    btn3d.addEventListener('click', function () { setMode(true); });
+    var gl3d;
     wrap.appendChild(tabRow);
     wrap.appendChild(flowHost); wrap.appendChild(statHost); wrap.appendChild(glHost);
     var note = ui.el('p', 'stage-note');
@@ -169,9 +152,16 @@
       brineNote.innerHTML = '浓盐水是进水的 <b>' + ui.fmt.num(pl.bal.Cb / 35000, 2) + '×</b> 盐度、约 ' + ui.fmt.pct(100 - st.recovery, 0) + ' 体积。排海靠扩散器稀释到近场混合区；“直接倒回去”在环评里不成立。';
       flow.redraw();
       note.textContent = '一条城市水管的真实旅程：取水 → 预处理 → 膜 → 再矿化 → 龙头，外加一条必须交代清楚的浓盐水支线。';
+      if (gl3d) gl3d.update();
     }
     sync();
-    setMode(true);
+    gl3d = window.CZLModel.switcher(tabRow, glHost, [flowHost, statHost],
+      ['2D 整厂流程', '3D 厂区巡览'], function (host) {
+        return DL.gl.plant(host, function () {
+          var pl = sim.plant({ feed: 100000, recovery: st.recovery / 100, rejection: 0.993, calcium: st.calcium });
+          return { recovery: st.recovery / 100, brineTds: pl.bal.Cb, calcium: st.calcium };
+        });
+      }, [gBalance, gRem]);
 
     return {
       apply: function (p) {

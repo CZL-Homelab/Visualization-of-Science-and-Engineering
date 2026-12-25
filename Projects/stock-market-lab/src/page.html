@@ -5,50 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>股票市场原理实验室 · Stock Market Lab</title>
 <meta name="description" content="用可操作的图表、订单簿、IPO 与杠杆实验，从零理解股票市场的运行机制。A 股与美股同步对比，全部离线运行。">
-<meta name="color-scheme" content="dark light"><meta name="theme-color" content="#101113"><!-- THEME_BOOT -->
+<meta name="color-scheme" content="dark light"><meta name="theme-color" content="#10151b"><!-- THEME_BOOT -->
 <!-- SITE_ICON -->
 <style>/* LAB_STYLES */</style>
 <!-- SHARED_EXPERIENCE -->
 </head>
 <body>
-<a class="skip" href="#lab">跳到实验台</a>
-
-<header class="topbar">
-  <a class="backlink" href="../index.html#projects" aria-label="返回 Lab Projects 项目列表">
-    <span aria-hidden="true">←</span><span class="backlink-label">Lab Projects</span>
-  </a>
-  <a class="brand" href="#top" aria-label="回到页首">
-    <img class="brand-mark" src="<!-- BRAND_ICON -->" alt="">
-    <span class="brand-name">股票市场原理实验室<small>STOCK MARKET LAB</small></span>
-  </a>
-  <nav class="topnav" aria-label="页面导航">
+<!-- LAB_NAV -->
     <a href="#lab">实验台</a>
     <a href="#rules">规则核对</a>
     <a href="#myths">常见误区</a>
     <a href="#data">数据</a>
     <a href="#limits">边界</a>
-    <a class="ext" href="https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering" target="_blank" rel="noopener">源码 <span aria-hidden="true">↗</span></a>
-  </nav>
-  <div class="top-actions">
-    <button id="themeToggle" class="ghost theme-toggle" type="button" aria-pressed="false" aria-label="切换到浅色模式" title="切换深色 / 浅色主题"><span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label">浅色</span></button>
-    <button id="downloadPage" class="ghost" type="button" title="把当前页面保存为单文件 HTML">离线网页</button>
-  </div>
-</header>
+<!-- /LAB_NAV -->
 
 <main id="top">
   <section class="hero">
     <div class="hero-copy">
-      <p class="eyebrow">INTERACTIVE MARKET MECHANICS / 10 MODULES</p>
-      <h1>价格从哪里来，<br>钱又流向哪里。</h1>
-      <p class="lede">从一根周 K 线出发，拆开订单簿、指数、IPO 与杠杆。每个概念都配一台能调参数、能验证的仪器——不是看动画，而是亲手看见数字之间的关系。</p>
+      <p class="eyebrow">MARKET MECHANICS</p>
+      <h1>价格从哪里来，<br><span>钱又流向哪里。</span></h1>
+      <p class="lede">拖动一根 K 线，再往订单簿里放一笔买单。沿着成交记录看价格如何形成，区分公司融资和投资者之间的交易。</p>
       <div class="hero-actions">
         <a class="btn primary" href="#lab">进入实验台</a>
-        <a class="btn" href="#rules">先看规则口径</a>
+        <a class="btn" href="#module-D">试试订单撮合</a>
       </div>
       <ul class="hero-facts">
-        <li><b>10</b><span>教学模块</span></li>
-        <li><b>60+</b><span>讲解场景</span></li>
-        <li><b>0</b><span>运行时联网依赖</span></li>
+        <li><b>10</b><span>个模块</span></li>
+        <li><b id="sceneTotal">66</b><span>幕讲解</span></li>
+        <li><b>10</b><span>组对比</span></li>
       </ul>
     </div>
     <figure class="hero-figure">
@@ -217,33 +201,9 @@
   </section>
 </main>
 
-<section class="lab-directory" aria-labelledby="labDirectoryTitle">
-  <div class="dir-head">
-    <span class="dir-eyebrow">LAB PROJECTS / 全部实验</span>
-    <h2 id="labDirectoryTitle">换一个实验室</h2>
-    <p>五个可离线运行的交互式实验室。主题与导航在各页保持一致。</p>
-  </div>
-  <div class="dir-grid">
-    <a class="dir-card current" href="./index.html" aria-current="page">
-      <span class="dir-num">02</span>
-      <div class="dir-copy"><h3>股票市场原理实验室 <span class="dir-tag">当前 / Current</span></h3><p>K 线、订单簿、IPO、杠杆与 A 股 / 美股制度对比。</p></div>
-    </a>
-    <a class="dir-card" href="../motor-lab/index.html">
-      <span class="dir-num">01</span>
-      <div class="dir-copy"><h3>电机原理实验室 <span class="dir-tag">Motor Lab</span></h3><p>六类电机的三维结构、磁场与连续换向过程。</p></div>
-    </a>
-    <a class="dir-card" href="../desalination-lab/index.html">
-      <span class="dir-num">03</span>
-      <div class="dir-copy"><h3>海水淡化原理实验室 <span class="dir-tag">Desal Lab</span></h3><p>渗透压、反渗透、闪蒸与整厂物料平衡。</p></div>
-    </a>
-    <a class="dir-card" href="../fusion-lab/index.html"><span class="dir-num">04</span><div class="dir-copy"><h3>核聚变反应堆实验室 <span class="dir-tag">Fusion Lab</span></h3><p>ITER 三维解剖、磁约束、氚燃料循环与聚变电站。</p></div></a>
-    <a class="dir-card" href="../distillation-lab/index.html">
-      <span class="dir-num">05</span>
-      <div class="dir-copy"><h3>精馏原理实验室 <span class="dir-tag">Distillation Lab</span></h3><p>气液平衡、McCabe–Thiele、共沸 / 萃取 / 变压精馏与原油常压塔。</p></div>
-    </a>
-  </div>
-  <a class="dir-all" href="../index.html#projects">返回项目目录 / All projects <span aria-hidden="true">↗</span></a>
-</section>
+
+<!-- LAB_DIRECTORY -->
+
 
 <footer class="site-foot">
   <div>
@@ -258,6 +218,7 @@
 
 <noscript><p class="noscript">本实验台需要 JavaScript 才能绘图与计算。页面本身不含任何远程资源。</p></noscript>
 
+<!-- LAB_CONTROLS -->
 <!-- LAB_SCRIPTS -->
 </body>
 </html>

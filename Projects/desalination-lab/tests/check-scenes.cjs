@@ -16,9 +16,9 @@ const context = { console, document: { createElement: node } };
 context.window = context;
 context.DL = { charts: { base: chart, gauge: chart, bars: chart },
   registerModule(def) { this.modules[def.id] = def; }, modules: {},
-  gl: Object.fromEntries(['osmosis', 'spiralRO', 'plant'].map(name => [name, (host, state) => { states[name] = state; return { destroy() {} }; }])) };
+  gl: Object.fromEntries(['osmosis', 'spiralRO', 'plant'].map(name => [name, (host, state) => { states[name] = state; return { update() {}, destroy() {} }; }])) };
 vm.createContext(context);
-for (const file of ['core.js', 'reference.js', 'simulations.js', 'ui.js', 'modules/b-osmosis.js', 'modules/c-ro.js', 'modules/g-plant.js']) {
+for (const file of ['../../../assets/model-view.js', 'core.js', 'reference.js', 'simulations.js', 'ui.js', 'modules/b-osmosis.js', 'modules/c-ro.js', 'modules/g-plant.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), context, { filename: file });
 }
 const mounted = {};
@@ -43,3 +43,53 @@ assert.equal(states.plant().recovery, 0.55);
 assert.ok(states.plant().brineTds > before);
 Object.values(mounted).forEach(instance => instance.destroy());
 console.log('PASS: B equilibrium/reversal, C pressure/flux, G recovery/brine follow lesson patches.');
+
+/* A resize after first paint used to erase the static salinity ladder.
+ * Exercise actual canvas draw calls, value changes and frame cancellation. */
+{
+  const frames = new Map();
+  let nextId = 0, reduced = false, resize;
+  const printed = [];
+  const ctx = new Proxy({
+    fillText(text) { printed.push(String(text)); },
+    measureText(text) { return { width: text.length * 7 }; }
+  }, { get(target, key) { return target[key] || (() => {}); } });
+  const sandbox = {
+    console, document: { addEventListener() {}, createElement: () => ({ style: {}, getContext: () => ctx }) },
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    matchMedia: () => ({ matches: reduced }),
+    addEventListener() {},
+    ResizeObserver: class { constructor(render) { resize = render; } observe() {} disconnect() {} },
+    requestAnimationFrame(fn) { frames.set(++nextId, fn); return nextId; },
+    cancelAnimationFrame(id) { frames.delete(id); }
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/charts.js'), 'utf8'), sandbox);
+  const values = [30, 200, 35000];
+  const chart = sandbox.DL.charts.bars(Object.assign(node(), { clientWidth: 330, clientHeight: 220 }), {
+    labels: ['Rain', 'River', 'Sea'], values, log: true, threshold: 500
+  });
+  assert.ok(printed.includes('Sea'));
+  printed.length = 0;
+  resize();
+  assert.ok(printed.includes('35000'));
+  assert.equal(frames.size, 0, 'unchanged chart should not require continuous redraw');
+  chart.update({ values: [50, 220, 51000] });
+  for (let i = 0; i < 150 && frames.size; i++) {
+    const [id, tick] = frames.entries().next().value;
+    frames.delete(id);
+    tick(33 * (i + 1));
+  }
+  assert.equal(frames.size, 0);
+  assert.deepEqual(values, [30, 200, 35000], 'easing must never mutate inputs');
+  reduced = true;
+  chart.update({ labels: ['Sample'], values: [1234] });
+  assert.ok(printed.includes('1234'));
+  assert.equal(frames.size, 0);
+  reduced = false;
+  chart.update({ values: [500] });
+  assert.equal(frames.size, 1);
+  chart.destroy();
+  assert.equal(frames.size, 0);
+  console.log('PASS: stable salinity chart, immutable input, reduced motion, idle frame and cleanup.');
+}

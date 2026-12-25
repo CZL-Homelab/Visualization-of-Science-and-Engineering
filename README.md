@@ -17,11 +17,11 @@
 
 | 项目 | 内容 | 源码与说明 |
 | --- | --- | --- |
-| Motor Lab | 六类电机，精细三维分解，48 幕课程，自动运镜字幕，四组双模型对比 | [Projects/motor-lab](Projects/motor-lab) |
-| Stock Market Lab | 10 个模块、60+ 幕讲解：K 线与周期聚合、成交量与技术指标、订单簿撮合、A 股/美股制度、IPO、估值、杠杆、ETF 与 10 组同步对比 | [Projects/stock-market-lab](Projects/stock-market-lab) |
+| Motor Lab | 六类电机、48 幕课程。剖面、轴向与拆解视图，四组双模型同步对比 | [Projects/motor-lab](Projects/motor-lab) |
+| Stock Market Lab | 10 个模块、66 幕讲解：K 线与周期聚合、成交量与技术指标、订单簿撮合、A 股/美股制度、IPO、估值、杠杆、ETF 与 10 组同步对比 | [Projects/stock-market-lab](Projects/stock-market-lab) |
 | Desalination Lab | 7 个模块、29 幕讲解、3 个 WebGL 3D 视图：含盐阶梯、渗透压与 273 米水柱、单段 RO 质量守恒、MSF 闪蒸瀑布、膜污染曲线、能耗口径与整厂浓盐水 | [Projects/desalination-lab](Projects/desalination-lab) |
 | Fusion Lab | 7 章、42 幕讲解：ITER 三维解剖、磁约束（含仿星器）、一次放电、氚燃料循环与电站功率账本 | [Projects/fusion-lab](Projects/fusion-lab) |
-| Distillation Lab | 10 个模块、79 幕讲解：气液平衡、闪蒸与简单蒸馏、McCabe–Thiele 连续精馏、回流与能耗（FUG 简捷法）、间歇精馏、共沸/变压/萃取精馏、减压与水蒸气蒸馏、塔板与填料效率、原油常压蒸馏与 9 组同步对比 | [Projects/distillation-lab](Projects/distillation-lab) |
+| Distillation Lab | 10 个模块、79 幕讲解：气液平衡、闪蒸与简单蒸馏、McCabe–Thiele 连续精馏、回流与能耗（FUG 简捷法）、间歇精馏、共沸/变压/萃取精馏、减压与水蒸气蒸馏、三维塔板与填料、接触效率、原油常压蒸馏与 9 组同步对比 | [Projects/distillation-lab](Projects/distillation-lab) |
 
 Motor Lab 默认先展示运行动画，再进入逐步讲解。它支持单文件离线运行；可选系统语音及外部参考资料的联网需求见项目说明。几何、场线和工作点属于教学模型，具体边界见各项目文档。
 
@@ -36,6 +36,24 @@ Fusion Lab adds seven chapters and 42 scenes covering D–T fusion, confinement 
 Distillation Lab 精馏原理实验室从两种液体的蒸气压出发，经闪蒸、简单蒸馏走到多级逆流精馏，再到共沸、萃取、变压、减压、水蒸气蒸馏与原油常压塔。温度与组成由 Antoine 常数、Raoult / NRTL / van Laar 模型和恒摩尔流假设现算；乙醇–水相平衡、乙二醇萃取精馏与一座 RadFrac 基准塔与 Aspen Plus V15 逐项对照，模型边界写在页面与项目文档中，不作为工程设计工具。详见 [Projects/distillation-lab](Projects/distillation-lab)。
 
 Distillation Lab starts from the vapour pressures of two liquids and moves through flash and simple distillation to multistage columns, then azeotropic, extractive, pressure-swing, vacuum, steam and crude distillation. Temperatures and compositions are computed live from Antoine constants, Raoult/NRTL/van Laar models and constant molar overflow; ethanol–water equilibrium, ethylene-glycol extractive distillation and a RadFrac benchmark column are compared against Aspen Plus V15. It is a teaching tool, not a design tool. See [the project README](Projects/distillation-lab/README.md).
+
+## 从一个实验开始 / Try an experiment
+
+| 入口 / Open | 可以试什么 / What to try |
+| --- | --- |
+| [电机 · Motors](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/motor-lab/index.html#lab) | 在剖面和轴向之间切换，观察绕组与气隙。Compare the cutaway with an axial view of the full stator. |
+| [五档深度 · Order book](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/stock-market-lab/index.html#module-D) | 选择一档报价，比较单档与累计委托量。Select a quote to compare individual and cumulative quantities. |
+| [卷式膜 · Reverse osmosis](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/desalination-lab/index.html#module-C) | 降低压力，观察中心集水管的产水变化。Reduce pressure and watch permeate flow in the central tube. |
+| [聚变 · Fusion](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/fusion-lab/index.html#c1) | 剖开 ITER，查看线圈、偏滤器和人物比例。Inspect the coils, divertor and human scale reference. |
+| [塔内件 · Column internals](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/distillation-lab/index.html#module-H) | 切换筛板、浮阀和填料，再改变负荷。Change the contact device and loading to compare flow regimes. |
+
+目录可按学科筛选，按 `/` 聚焦搜索框。首页环面结的两个整数分别控制绕大环和截面的圈数。拖动或用方向键旋转，按 Home 复位视角。模型只在交互和尺寸变化时重绘。没有 WebGL 2 时，目录使用同一组坐标绘制可旋转的线框。
+
+Filter by subject or press `/` to search the catalog. The two knot parameters count turns around the torus and its cross-section. Drag or use the arrow keys to rotate, and press Home to restore the view. The catalog draws on demand and offers a rotatable wireframe without WebGL 2.
+
+没有 WebGL 时，电机实验台与双机对比使用同步的二维轴向图，海水淡化和精馏保留二维流动图，聚变保留文字讲解与仪器。顶栏“离线下载”保存实验程序，不带入导入文件或本次实验状态。
+
+Without WebGL, Motor uses animated axial diagrams for individual and paired lessons. Desalination and Distillation retain their 2D flow views. Fusion keeps the text and instruments. Offline downloads contain the standalone lab without imported data or session state.
 
 ## 入场体验 / Entrance experience
 
@@ -77,10 +95,20 @@ python -m http.server 8767 --bind 127.0.0.1 --directory _site
 | `Projects/motor-lab/` | `node tests/check-model.cjs` |
 | `Projects/stock-market-lab/` | `node tests/check-finance.cjs`、`node tests/check-build.cjs` |
 | `Projects/desalination-lab/` | `node tests/check-physics.cjs`、`node tests/check-scenes.cjs`、`node tests/check-build.cjs` |
-| `Projects/fusion-lab/` | `node tests/check-physics.cjs`、`node tests/check-build.cjs` |
+| `Projects/fusion-lab/` | `node tests/check-physics.cjs`、`node tests/check-geometry.cjs`、`node tests/check-build.cjs` |
 | `Projects/distillation-lab/` | `node tests/check-thermo.cjs`、`node tests/check-build.cjs` |
 
 公共标识、主题或入场改动还须运行 `node scripts/check-theme.cjs`，重新构建受影响的 Lab 并检查目录与各 Lab 的深浅主题、窄屏、跳过/回放和减少动态效果。公共资源由 `scripts/shared_experience.py` 在构建时内嵌，源码见 `assets/theme.js`、`assets/entry.js`、`assets/entry.css`。
+
+目录与共享层还提供以下检查。在根目录构建站点后运行。浏览器测试使用本机 Chrome 或 Chromium，可通过 `CHROME` 环境变量指定可执行文件。浏览与运行实验室无需安装测试工具。
+
+```sh
+node scripts/check-theme.cjs
+node scripts/check-knot.cjs
+node scripts/check-browser.cjs
+```
+
+`node scripts/render-previews.cjs` 从已构建的实验室画布导出五张目录 WebP 预览图。仅在需要更新预览时运行，核对构图并再次运行 `python scripts/check_site.py`。详见[目录维护](site/README.md)。
 
 仅修改文档时核对相关链接、路径和命令，并运行 `git diff --check`；无需为说明文字重复无关的模型或 UI 测试。
 
@@ -98,9 +126,9 @@ git fetch origin
 
 ```text
 .github/                 CI、Pages 发布、Issue 与 PR 模板
-assets/                  SVG 标识、共享插图、主题与入场 JS/CSS
-site/                    目录模板与项目清单
-scripts/                 目录构建、共享资源内嵌、主题行为及链接检查
+assets/                  标识、WebP 预览、共享样式与交互、三维模型工具
+site/                    目录、搜索与三维环面结源码，共享顶栏模板和项目清单
+scripts/                 目录构建、离线内嵌、几何与浏览器检查、预览图导出
 AGENTS.md                仓库级 AI 工作约定
 CONTRIBUTING.md          开发、验证与协作流程
 CHANGELOG.md             面向使用者的更新记录，区分未发布变更
@@ -135,7 +163,7 @@ Projects/
     index.html           生成的离线交付文件，随源码一起提交
   distillation-lab/
     AGENTS.md            热力学模型、Aspen 对照数据与讲解维护约定
-    src/                 热力学引擎、Aspen 导出数据、页面与 10 个模块
+    src/                 热力学引擎、Aspen 导出数据、三维塔内件和 10 个模块
     tests/               热力学与塔计算不变量、Aspen 对照及离线封装检查
     build.py             将源码组装为单文件网页
     index.html           生成的离线交付文件，随源码一起提交
@@ -171,7 +199,7 @@ An open collection of interactive science and engineering explanations maintaine
 
 - Canonical repository: [CZL-Homelab/Visualization-of-Science-and-Engineering](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering).
 - Project directory: [GitHub Pages](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/).
-- This branch contains five labs: [Motor Lab](Projects/motor-lab/README.md) (six motor types, 48 scenes), [Stock Market Lab](Projects/stock-market-lab/README.md) (ten modules and 60+ scenes), [Desalination Lab](Projects/desalination-lab/README.md) (seven modules, 29 scenes and three annotated 3D views), [Fusion Lab](Projects/fusion-lab/README.md) (seven chapters and 42 scenes) and [Distillation Lab](Projects/distillation-lab/README.md) (ten modules and 79 scenes, checked against Aspen Plus V15). Production reflects merged `main` and a successful Pages deployment, not an open PR. See [CHANGELOG.md](CHANGELOG.md) for unreleased changes and [docs/HANDOFF.md](docs/HANDOFF.md) for current work and release status.
+- This branch contains five labs: [Motor Lab](Projects/motor-lab/README.md) (six motor types, 48 scenes), [Stock Market Lab](Projects/stock-market-lab/README.md) (ten modules and 66 scenes), [Desalination Lab](Projects/desalination-lab/README.md) (seven modules, 29 scenes and three annotated 3D views), [Fusion Lab](Projects/fusion-lab/README.md) (seven chapters and 42 scenes) and [Distillation Lab](Projects/distillation-lab/README.md) (ten modules and 79 scenes, checked against Aspen Plus V15). Production reflects merged `main` and a successful Pages deployment, not an open PR. See [CHANGELOG.md](CHANGELOG.md) for unreleased changes and [docs/HANDOFF.md](docs/HANDOFF.md) for current work and release status.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) and the applicable [AGENTS.md](AGENTS.md) before contributing. Personal historical repositories and sites are not synchronization or deployment targets.
 
 ### Entrance experience
@@ -190,11 +218,13 @@ The theme control is a real `<button>` with an accessible name and `aria-pressed
 
 Use Git, Python 3.9+ and Node.js 22 LTS. No npm installation or third-party Python packages are needed. The Chinese quick-start commands above build all five labs from the repository root, run `python scripts/check_site.py`, and serve `_site` at `http://127.0.0.1:8767/`. Use Bash/Git Bash for the loop and `python3` where appropriate. A fresh clone starts on `main`; check out the relevant PR branch before using unreleased features.
 
-For a single lab, edit its source, run `python build.py` in that lab directory, check every source script with `node --check`, and run the tests in the table above. Motor uses `check-model.cjs`; Stock uses `check-finance.cjs` and `check-build.cjs`; Desalination uses `check-physics.cjs`, `check-scenes.cjs` and `check-build.cjs`; Fusion uses `check-physics.cjs` and `check-build.cjs`; Distillation uses `check-thermo.cjs` and `check-build.cjs`. Each test file lives under the corresponding project's `tests/`. Follow its README for full commands and model limits.
+For a single lab, edit its source, run `python build.py` in that lab directory, check every source script with `node --check`, and run the tests in the table above. Motor uses `check-model.cjs`; Stock uses `check-finance.cjs` and `check-build.cjs`; Desalination uses `check-physics.cjs`, `check-scenes.cjs` and `check-build.cjs`; Fusion uses `check-physics.cjs`, `check-geometry.cjs` and `check-build.cjs`; Distillation uses `check-thermo.cjs` and `check-build.cjs`. Each test file lives under the corresponding project's `tests/`. Follow its README for full commands and model limits.
 
 Open `_site/index.html` directly for an offline preview while retaining the whole directory for cross-lab links. If serving an individual project directory, visit the server root `/`. Optional speech and external references have their own requirements; see the project README. Models are educational and disclose physical simplifications. Documentation-only changes need relevant link/path/command checks and `git diff --check`, rather than unrelated model or UI reruns.
 
 Shared identity/theme/entrance changes also run `node scripts/check-theme.cjs`, rebuild affected labs and inspect both themes, narrow layouts, skip/replay and reduced motion. `scripts/shared_experience.py` embeds assets/theme.js, entry.js and entry.css into each offline page.
+
+After building the site, run `node scripts/check-knot.cjs` and `node scripts/check-browser.cjs`. The second command opens local pages in Chrome or Chromium. Use `CHROME` to point to the browser executable if needed. Neither command installs packages. To refresh the five catalog renders, run `node scripts/render-previews.cjs`, inspect the WebP files and rebuild the site. See the [catalog guide](site/README.md).
 
 ### Documentation and handoff
 

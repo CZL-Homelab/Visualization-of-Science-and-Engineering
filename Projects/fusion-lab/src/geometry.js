@@ -228,7 +228,9 @@
     }
     for (i = 0; i < rings - 1; i++) for (var k = 0; k < radial; k++) {
       var p0 = i * (radial + 1) + k, p1 = p0 + radial + 1;
-      idx.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1);
+      // The angle tangent crossed with the axial tangent points outwards.
+      // Match the exported normals so an opaque carrier cannot hide its flow.
+      idx.push(p0, p0 + 1, p1, p1, p0 + 1, p1 + 1);
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));

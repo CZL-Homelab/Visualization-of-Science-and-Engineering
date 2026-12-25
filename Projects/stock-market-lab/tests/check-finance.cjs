@@ -139,6 +139,7 @@ ok('IPO issuance: proceeds go to the company, founders are diluted, EPS falls', 
   near(r.postShares, 1.2e8);
   near(r.postValue, 1.2e9);
   near(r.dilutionPct, 16.666666, 1e-3);
+  near(0.45 * r.founderStakeAfter, 37.5); // A6: 45 million old shares out of 120 million
   near(r.epsAfter, 0.833333, 1e-5);
   near(r.pe, 12);
 });
@@ -288,6 +289,31 @@ ok('order book seed has a two-tick spread and five levels', () => {
   near(s.spread, 0.02);
   near(s.bids[0].price, 9.99);
   near(s.asks[0].price, 10.01);
+});
+
+ok('depth accumulates from the best price outward without changing the ladder', () => {
+  const bids = Object.freeze([
+    Object.freeze({ price: 10, qty: 500 }),
+    Object.freeze({ price: 9.98, qty: 300 }),
+    Object.freeze({ price: 9.97, qty: 200 })
+  ]);
+  assert.deepStrictEqual(core.cumulativeDepth([]), []);
+  assert.deepStrictEqual(core.cumulativeDepth(bids), [
+    { price: 10, qty: 500, cumulative: 500 },
+    { price: 9.98, qty: 300, cumulative: 800 },
+    { price: 9.97, qty: 200, cumulative: 1000 }
+  ]);
+});
+
+ok('a partial sweep subtracts exactly its fills from displayed depth', () => {
+  const b = sim.orderBook({ mid: 10, tick: 0.01, depth: 5, seed: 3 });
+  const start = b.snapshot();
+  assert.deepStrictEqual(core.cumulativeDepth(start.asks).slice(0, 2).map(l => l.cumulative), [600, 1400]);
+  b.submit({ side: 'buy', type: 'market', qty: 1000 });
+  const end = b.snapshot();
+  assert.deepStrictEqual(end.bids, start.bids);
+  assert.deepStrictEqual(core.cumulativeDepth(end.asks)[0], { price: 10.02, qty: 400, cumulative: 400 });
+  assert.strictEqual(core.cumulativeDepth(end.asks).at(-1).cumulative, core.cumulativeDepth(start.asks).at(-1).cumulative - 1000);
 });
 
 ok('a crossing limit buy fills at the ask, best price first', () => {

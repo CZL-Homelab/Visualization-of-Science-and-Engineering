@@ -1,363 +1,475 @@
-/* Offline teaching scenes. Geometry is schematic, not a hydraulic simulation.
- * Shared controls, projected annotations and local simulation time keep the
- * three views usable without camera drift, including reduced-motion mode. */
+/* Desalination teaching models. Distances and time are illustrative. The
+ * field values and flow direction come from the same state as the 2D plots. */
 (function () {
   'use strict';
-  var DL = globalThis.DL = globalThis.DL || {};
-  var THREE = globalThis.THREE;
-  var clamp = DL.charts.clamp;
-  var C = { feed: 0xe0955a, product: 0x5bc8be, brine: 0xe05a5f, water: 0x7aa2d8, membrane: 0xb09bc7, metal: 0xb7c1ca };
-  function v(x, y, z) { return new THREE.Vector3(x, y, z); }
-  function mat(color, opacity) {
-    return new THREE.MeshStandardMaterial({ color: color, roughness: 0.65, metalness: 0.08,
-      transparent: opacity != null, opacity: opacity == null ? 1 : opacity,
-      depthWrite: opacity == null, side: THREE.DoubleSide });
-  }
-  function mesh(g, geometry, material, x, y, z) {
-    var m = new THREE.Mesh(geometry, material); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m;
-  }
-  function box(g, x, y, z, w, h, d, color, opacity) {
-    return mesh(g, new THREE.BoxGeometry(w, h, d), mat(color, opacity), x, y, z);
-  }
-  function cylinder(g, x, y, z, r, length, color, axis, opacity) {
-    var m = mesh(g, new THREE.CylinderGeometry(r, r, length, 32, 1, true), mat(color, opacity), x, y, z);
-    if (axis === 'x') m.rotation.z = Math.PI / 2;
-    return m;
-  }
-  function ring(g, x, r, color, y, z) {
-    var m = mesh(g, new THREE.TorusGeometry(r, 0.045, 8, 64), mat(color), x, y, z);
-    m.rotation.y = Math.PI / 2; return m;
-  }
-  function path(g, coords, color, radius) {
-    var pts = coords.map(function (a) { return v(a[0], a[1], a[2]); });
-    /* A polyline curve preserves pipe corners and exactly matches the particles. */
-    var curve = new THREE.CurvePath();
-    for (var i = 1; i < pts.length; i++) curve.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
-    mesh(g, new THREE.TubeGeometry(curve, Math.max(24, coords.length * 12), radius || 0.055, 8, false), mat(color, 0.42));
-    return curve;
-  }
-  function points(g, n, color, size) {
-    var geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3);
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    var dot = document.createElement('canvas'); dot.width = dot.height = 32;
-    var c = dot.getContext('2d'); c.fillStyle = '#fff'; c.beginPath(); c.arc(16, 16, 13, 0, Math.PI * 2); c.fill();
-    var material = new THREE.PointsMaterial({ color: color, size: size || 0.09, map: new THREE.CanvasTexture(dot),
-      transparent: true, alphaTest: 0.1, opacity: 0.95, depthWrite: false });
-    var obj = new THREE.Points(geo, material); g.add(obj);
-    /* Positions start at zero and are rewritten before each render. Dynamic
-     * paths must not be culled using that initial zero-sized bounding sphere. */
-    obj.frustumCulled = false;
-    return { pos: pos, n: n, obj: obj, mat: material, dirty: function () { geo.attributes.position.needsUpdate = true; } };
-  }
-  function stream(g, coords, color, n, size) {
-    var curve = path(g, coords, color, size ? size * 0.6 : 0.055);
-    var p = points(g, n || 40, color, size), at = v(0, 0, 0);
-    return { update: function (t, speed, fraction) {
-      var count = Math.round(p.n * clamp(fraction == null ? 1 : fraction, 0, 1));
-      p.obj.geometry.setDrawRange(0, count);
-      for (var i = 0; i < count; i++) {
-        curve.getPoint((t * speed + i / Math.max(1, count)) % 1, at);
-        p.pos[i * 3] = at.x; p.pos[i * 3 + 1] = at.y; p.pos[i * 3 + 2] = at.z;
-      }
-      p.dirty();
-    } };
-  }
-  function view(host, opts) {
-    host.classList.add('chart', 'glhost'); host.innerHTML = '';
-    var api = { host: host, destroyed: false, destroy: function () { api.destroyed = true; host.innerHTML = ''; } };
-    function fallback() {
-      host.textContent = '3D 暂不可用，请切换到 2D 视图继续实验。'; host.classList.add('gl-fallback');
-    }
-    if (!THREE) { fallback(); return api; }
-    var renderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
-    catch (e) { fallback(); return api; }
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    var viewport = document.createElement('div'); viewport.className = 'gl-viewport'; host.appendChild(viewport);
-    var canvas = renderer.domElement; viewport.appendChild(canvas);
-    canvas.tabIndex = 0; canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', opts.title + '。方向键旋转，加减键缩放；也可拖动模型。');
-    var labels = [], layer = document.createElement('div'); layer.className = 'gl-labels'; viewport.appendChild(layer);
-    var toolbar = document.createElement('div'); toolbar.className = 'gl-toolbar'; host.appendChild(toolbar);
-    function button(text, fn, pressed) {
-      var b = document.createElement('button'); b.type = 'button'; b.textContent = text;
-      if (pressed != null) b.setAttribute('aria-pressed', String(pressed));
-      b.addEventListener('click', fn); toolbar.appendChild(b); return b;
-    }
-    var motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    var paused = motionQuery.matches, localTime = 0, visible = true, dragging = false;
-    var pauseBtn = button(paused ? '播放流动' : '暂停流动', function () {
-      paused = !paused; pauseBtn.textContent = paused ? '播放流动' : '暂停流动'; pauseBtn.setAttribute('aria-pressed', String(paused));
-    }, paused);
-    var cam = { r: opts.radius, th: opts.theta == null ? 1.16 : opts.theta, ph: opts.phi || 1.13 };
-    button('复位视角', function () { cam.r = opts.radius; cam.th = opts.theta == null ? 1.16 : opts.theta; cam.ph = opts.phi || 1.13; });
-    button('放大', function () { zoom(0.85); }); button('缩小', function () { zoom(1.18); });
-    if (opts.cutaway) {
-      var cut = true;
-      var cutBtn = button('剖切', function () { cut = !cut; opts.cutaway(cut); cutBtn.setAttribute('aria-pressed', String(cut)); }, true);
-    }
-    var readout = document.createElement('p'); readout.className = 'gl-readout'; host.appendChild(readout);
-    var legend = document.createElement('p'); legend.className = 'gl-legend';
-    opts.legend.forEach(function (item) {
-      var span = document.createElement('span'), dot = document.createElement('i'); dot.style.background = item[1];
-      span.appendChild(dot); span.appendChild(document.createTextNode(item[0])); legend.appendChild(span);
-    }); host.appendChild(legend);
-    var scene = new THREE.Scene(), group = new THREE.Group(); scene.add(group);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x626a78, 1.8));
-    var light = new THREE.DirectionalLight(0xffffff, 2.1); light.position.set(-3, 8, 6); scene.add(light);
-    var rim = new THREE.DirectionalLight(0xabc8ef, 0.8); rim.position.set(5, 2, -5); scene.add(rim);
-    var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 150), target = v(0, opts.ty || 0, 0), fit = 1;
-    opts.build(group, { points: points, label: function (text, x, y, z) {
-      var el = document.createElement('span'); el.className = 'gl-label'; el.textContent = text; layer.appendChild(el);
-      labels.push({ el: el, point: v(x, y, z) });
-    } });
-    function zoom(factor) { cam.r = clamp(cam.r * factor, opts.radius * 0.65, opts.radius * 1.8); }
-    canvas.addEventListener('pointerdown', function (e) {
-      dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId);
-    });
-    var lastX = 0, lastY = 0;
-    canvas.addEventListener('pointermove', function (e) {
-      if (!dragging) return;
-      cam.th -= (e.clientX - lastX) * 0.006; cam.ph = clamp(cam.ph - (e.clientY - lastY) * 0.005, 0.3, 1.8);
-      lastX = e.clientX; lastY = e.clientY;
-    });
-    canvas.addEventListener('pointerup', function () { dragging = false; });
-    canvas.addEventListener('pointercancel', function () { dragging = false; });
-    canvas.addEventListener('wheel', function (e) { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * 0.001)); }, { passive: false });
-    canvas.addEventListener('keydown', function (e) {
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-'].indexOf(e.key) < 0) return;
-      e.preventDefault();
-      if (e.key === 'ArrowLeft') cam.th -= 0.1;
-      if (e.key === 'ArrowRight') cam.th += 0.1;
-      if (e.key === 'ArrowUp') cam.ph = clamp(cam.ph - 0.1, 0.3, 1.8);
-      if (e.key === 'ArrowDown') cam.ph = clamp(cam.ph + 0.1, 0.3, 1.8);
-      if (e.key === '+' || e.key === '=') zoom(0.9);
-      if (e.key === '-') zoom(1.1);
-    });
-    function reduced(e) {
-      if (e.matches) { paused = true; pauseBtn.textContent = '播放流动'; pauseBtn.setAttribute('aria-pressed', 'true'); }
-    }
-    motionQuery.addEventListener('change', reduced);
-    function resize() {
-      var w = Math.max(60, viewport.clientWidth), h = Math.max(60, viewport.clientHeight);
-      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-      fit = Math.max(1, 1.65 / camera.aspect);
-    }
-    var ro = new ResizeObserver(resize); ro.observe(viewport); resize();
-    var io = new IntersectionObserver(function (es) { visible = es[0].isIntersecting; }); io.observe(viewport);
-    var projection = v(0, 0, 0);
-    function render(dt) {
-      if (api.destroyed) return;
-      if (!paused) localTime += dt;
-      var s = opts.state(); opts.tick(group, s, localTime);
-      camera.position.set(target.x + cam.r * fit * Math.sin(cam.ph) * Math.cos(cam.th),
-        target.y + cam.r * fit * Math.cos(cam.ph), target.z + cam.r * fit * Math.sin(cam.ph) * Math.sin(cam.th));
-      camera.lookAt(target); camera.updateMatrixWorld(); renderer.render(scene, camera);
-      var occupied = [], w = viewport.clientWidth, h = viewport.clientHeight;
-      labels.forEach(function (l) {
-        projection.copy(l.point).project(camera);
-        var x = (projection.x + 1) * w / 2, y = (1 - projection.y) * h / 2;
-        var lw = l.el.offsetWidth || 80, lh = l.el.offsetHeight || 23;
-        var rect = { x: clamp(x - lw / 2, 5, Math.max(5, w - lw - 5)), y: y, w: lw, h: lh };
-        var hide = projection.z > 1 || projection.z < -1 || y < 6 || y > h - lh - 5 || x < 0 || x > w;
-        if (!hide) hide = occupied.some(function (r) { return rect.x < r.x + r.w + 5 && rect.x + rect.w + 5 > r.x && rect.y < r.y + r.h + 4 && rect.y + rect.h + 4 > r.y; });
-        l.el.style.visibility = hide ? 'hidden' : 'visible';
-        l.el.style.transform = 'translate(' + rect.x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
-        if (!hide) occupied.push(rect);
-      });
-      var text = opts.describe(s); if (readout.textContent !== text) readout.textContent = text;
-    }
-    render(0);
-    var elapsed = 0;
-    var stop = DL.charts.every(function (t, dt) {
-      if (!visible || document.hidden || api.destroyed) return;
-      elapsed += dt; if (elapsed < 1 / 30) return; render(elapsed); elapsed = 0;
-    });
-    api.destroy = function () {
-      if (api.destroyed) return;
-      api.destroyed = true; stop(); io.disconnect(); ro.disconnect(); motionQuery.removeEventListener('change', reduced);
-      var geometries = new Set(), materials = new Set(), textures = new Set();
-      group.traverse(function (o) {
-        if (o.geometry) geometries.add(o.geometry);
-        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { materials.add(m); if (m.map) textures.add(m.map); });
-      });
-      geometries.forEach(function (g) { g.dispose(); }); materials.forEach(function (m) { m.dispose(); }); textures.forEach(function (t) { t.dispose(); });
-      renderer.dispose(); renderer.forceContextLoss(); host.innerHTML = '';
-    };
-    canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); if (!api.destroyed) { api.destroy(); fallback(); } });
-    return api;
-  }
-
-  /* B: a salt-side piston represents the applied pressure. Chamber heights
-   * are schematic; h is an equivalent pressure head, not a literal tank scale. */
-  function osmosis(host, getState) {
-    var water, ions, piston, pistonRod, arrow;
+  const DL = window.DL, T = window.THREE;
+  const {view, corners} = window.CZLModel;
+  const {PI, sin, cos} = Math, tau = PI * 2;
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const steel = 0xbacbd7, graphite = 0x334e62, enamel = 0xe6edf0;
+  const blue = 0x479bdc, copper = 0xef9e49, aqua = 0x0dc4ae, red = 0xe95950;
+  function osmosis(host, state) {
+    let plate, saline, ions, water, net, pressure, pointer;
+    const frame = corners([-2.54, -0.32, -1], [2.54, 1.85, 1]);
+    frame.push(...corners([0.1, 1.85, -0.85], [2.27, 3.15, 0.85]));
     return view(host, {
-      title: '半透膜与盐水侧加压装置', state: getState, radius: 6.4, ty: 0.8,
-      legend: [['淡水 / 水分子', '#7aa2d8'], ['盐离子（留在盐水侧）', '#e0955a'], ['半透膜', '#b09bc7']],
-      build: function (g, ctx) {
-        box(g, 0, -0.1, 0, 4.5, 0.18, 1.8, 0x525a64);
-        [-1, 1].forEach(function (x) {
-          var tank = box(g, x, 0.85, 0, 1.95, 1.7, 1.4, 0xaec8df, 0.08);
-          var edges = new THREE.LineSegments(new THREE.EdgesGeometry(tank.geometry), new THREE.LineBasicMaterial({ color: C.metal })); edges.position.copy(tank.position); g.add(edges);
-          box(g, x, 0.63, 0, 1.87, 1.2, 1.32, x < 0 ? C.water : C.product, 0.12);
-        });
-        box(g, 0, 0.86, 0, 0.055, 1.72, 1.4, C.membrane, 0.55);
-        piston = box(g, 1, 1.8, 0, 1.8, 0.09, 1.3, C.metal);
-        pistonRod = cylinder(g, 1, 2.08, 0, 0.07, 0.65, C.metal);
-        arrow = new THREE.ArrowHelper(v(1, 0, 0), v(-0.6, 0.8, 0.85), 1.2, C.product, 0.18, 0.11); g.add(arrow);
-        water = points(g, 90, C.water, 0.085); ions = points(g, 70, C.feed, 0.11);
-        ctx.label('淡水', -1.05, 0, 0.95); ctx.label('盐水 · 施压侧', 1.1, 0, 0.95); ctx.label('半透膜', 0, 1.85, 0);
-      },
-      tick: function (g, s, t) {
-        var dir = s.direction === 'in' ? 1 : s.direction === 'out' ? -1 : 0;
-        var speed = dir * clamp(s.flux || 0, 0, 1) * 0.12;
-        piston.position.y = 1.8 - clamp(s.appliedBar / 60, 0, 1) * 0.48;
-        pistonRod.position.y = piston.position.y + 0.35;
-        arrow.visible = dir !== 0; arrow.position.x = dir > 0 ? -0.6 : 0.6; arrow.setDirection(v(dir || 1, 0, 0));
-        for (var i = 0; i < water.n; i++) {
-          var f = ((i / water.n + t * speed) % 1 + 1) % 1;
-          water.pos[i * 3] = -1.9 + f * 3.8;
-          water.pos[i * 3 + 1] = 0.18 + ((i * 0.618) % 1) * 0.93;
-          water.pos[i * 3 + 2] = (((i * 0.414) % 1) - 0.5) * 1.2;
-        } water.dirty();
-        var count = Math.round(ions.n * clamp(s.tds / 70000, 0, 1)); ions.obj.geometry.setDrawRange(0, count);
-        for (var j = 0; j < ions.n; j++) {
-          ions.pos[j * 3] = 0.15 + ((j * 0.618) % 1) * 1.65;
-          ions.pos[j * 3 + 1] = 0.17 + ((j * 0.414) % 1) * 0.95 + Math.sin(t + j) * 0.025;
-          ions.pos[j * 3 + 2] = (((j * 0.732) % 1) - 0.5) * 1.2;
-        } ions.dirty();
-      },
-      describe: function (s) { return 'π ' + s.pi.toFixed(1) + ' bar · 盐水侧压力 ' + s.appliedBar.toFixed(1) + ' bar · ' + (s.direction === 'in' ? '淡水 → 盐水' : s.direction === 'out' ? '盐水 → 淡水（反渗透）' : '动态平衡，净通量为零') + ' · 水柱为等效压头，装置不按比例'; }
-    });
-  }
-
-  /* C: extruded spiral membrane sheets, not a helical tube. Each leaf winds
-   * around x; feed flows along x, permeate collects along the leaf then tube.
-   * A front-upper quadrant is removed to expose the collection tube. */
-  function spiralSheet(offset, phase) {
-    var pos = [], indices = [], segments = 180;
-    for (var i = 0; i <= segments; i++) {
-      var q = i / segments, a = q * Math.PI * 2.6 + phase, r = 0.38 + q * 1.02 + offset;
-      pos.push(-2.35, r * Math.cos(a), r * Math.sin(a), 2.35, r * Math.cos(a), r * Math.sin(a));
-      var angle = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      if (i < segments && !(angle > 0 && angle < Math.PI / 2)) {
-        var k = i * 2; indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      }
-    }
-    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(indices); geo.computeVertexNormals(); return geo;
-  }
-  function spiralRO(host, getState) {
-    var shell, feedStreams = [], perm, product, brine;
-    return view(host, {
-      title: '卷式膜剖切与三条水路', state: getState, radius: 10.4, phi: 1.18,
-      legend: [['进水 → 轴向流道', '#e0955a'], ['产水 → 中心管', '#5bc8be'], ['浓水 → 端部', '#e05a5f']],
-      cutaway: function (cut) { shell.visible = !cut; },
-      build: function (g, ctx) {
-        shell = cylinder(g, 0, 0, 0, 1.57, 5.1, C.metal, 'x', 0.24); shell.visible = false;
-        for (var j = 0; j < 3; j++) {
-          var phase = j * Math.PI * 2 / 3;
-          mesh(g, spiralSheet(0, phase), mat(0xd5d0bd));
-          mesh(g, spiralSheet(0.045, phase), mat(0x829baf));
+      title: '半透膜与盐水侧加压装置', state, bounds: frame,
+      presets: [
+        {name: '立体视角', az: -0.42, el: 0.32},
+        {name: '正面观察', az: 0, el: 0.02},
+        {name: '膜面观察', az: -1.13, el: 0.46}
+      ],
+      legend: [['水分子', '#338dcc'], ['盐离子', '#eb9238'], ['半透膜', '#986acf'], ['净水流', '#0aaf99']],
+      build(g, k) {
+        const {group, box, cylinder, ring, rod, ink, metal, glass, beads, arrow, label} = k;
+        const alloy = metal(steel), dark = metal(graphite);
+        k.shadow(g, [0, -0.33, 0], 7.3, 3.3, 0.34);
+        box(g, [0, -0.16, 0], [4.98, 0.21, 1.94], dark);
+        box(g, [0, -0.035, 0], [4.83, 0.075, 1.89], alloy);
+        // The piston and the load gauge are on the saline chamber only.
+        for (const sign of [-1, 1]) {
+          const x = 2.31 * sign;
+          for (const z of [-0.82, 0.82]) {
+            cylinder(g, [x, -0.28, z], 0.14, 0.09, dark);
+            cylinder(g, [x, 0.89, z], 0.043, 1.8, alloy);
+            cylinder(g, [x, 1.81, z], 0.083, 0.08, dark, 'y', 6);
+            cylinder(g, [x, 0.05, z], 0.08, 0.1, dark, 'y', 6);
+          }
+          box(g, [x, 0.87, 0], [0.052, 1.72, 1.65], glass(0x90cce5, 0.22));
+          box(g, [x, 1.75, 0], [0.12, 0.078, 1.72], alloy);
+          const z = 0.82 * sign;
+          box(g, [0, 0.87, z], [4.6, 1.74, 0.026], glass(0x9cd2e7, 0.085));
+          box(g, [0, 1.75, z], [4.68, 0.06, 0.07], alloy);
+          box(g, [0, 0.9, z], [0.105, 1.8, 0.09], 0x715896);
+          for (let i = 1; i <= 12; i++) {
+            box(g, [sign * 2.11, 0.12 * i, 0.838], [i % 4 ? 0.08 : 0.18, 0.015, 0.015], ink(0x486779));
+          }
         }
-        cylinder(g, 0.3, 0, 0, 0.27, 6.1, C.product, 'x', 0.25);
-        ring(g, -2.5, 1.5, C.metal); ring(g, 2.5, 1.5, C.metal);
-        ring(g, -2.75, 0.27, C.product); ring(g, 3.35, 0.27, C.product);
-        /* Visible collector perforations. */
-        for (var h = -2; h <= 2; h += 0.5) {
-          var hole = mesh(g, new THREE.CircleGeometry(0.055, 12), mat(0x1c4447), h, 0.19, 0.2);
-          hole.rotation.x = -Math.PI / 4;
+        box(g, [-1.16, 0.654, 0], [2.245, 1.31, 1.58], glass(blue, 0.26));
+        box(g, [-1.16, 1.31, 0], [2.245, 0.012, 1.58], glass(blue, 0.32));
+        saline = box(g, [1.16, 0.655, 0], [2.245, 1.31, 1.58], glass(0xf3b86c, 0.25));
+        // The mesh pattern identifies the selective barrier. Its apertures
+        // are symbolic and do not specify a pore size or rejection mechanism.
+        box(g, [0, 0.9, 0], [0.055, 1.81, 1.65], glass(0x9764c2, 0.49));
+        for (let i = -5; i <= 5; i++) {
+          box(g, [0, 0.9, i * 0.14], [0.064, 1.78, 0.009], 0x9565c3);
+          box(g, [0, 0.9 + i * 0.15, 0], [0.064, 0.009, 1.6], 0x9565c3);
         }
-        for (var f = 0; f < 4; f++) {
-          var a = 0.1 + f * 0.38, y = 1.12 * Math.cos(a), z = 1.12 * Math.sin(a);
-          feedStreams.push(stream(g, [[-3.4, y, z], [-2.4, y, z], [2.4, y, z]], C.feed, 24, 0.085));
+        box(g, [0, 1.82, 0], [0.135, 0.08, 1.77], 0x8257ae);
+        plate = group(g, [1.16, 1.31, 0]);
+        box(plate, [0, 0.038, 0], [2.22, 0.075, 1.57], 0x233e52);
+        box(plate, [0, 0.115, 0], [2.21, 0.1, 1.56], alloy);
+        cylinder(plate, [0, 0.195, 0], 0.32, 0.08, dark);
+        cylinder(plate, [0, 0.58, 0], 0.136, 0.76, metal(0xe0edf2));
+        for (const dz of [-0.49, 0.49]) {
+          for (const dx of [-0.83, 0.83]) {
+            cylinder(plate, [dx, 0.18, dz], 0.062, 0.05, dark, 'y', 6);
+          }
+          rod(g, [0.22, 1.76, dz], [0.22, 2.62, dz], 0.035, alloy);
+          rod(g, [2.1, 1.76, dz], [2.1, 2.62, dz], 0.035, alloy);
+          box(g, [1.16, 2.61, dz], [2.05, 0.09, 0.12], alloy);
         }
-        /* One enlarged, representative leaf path; not a molecular trajectory. */
-        var coords = [];
-        for (var p = 0; p <= 60; p++) {
-          var u = p / 60, angle = 0.35 + (1 - u) * Math.PI * 2.6, rr = 0.28 + (1 - u) * 1.08;
-          coords.push([0.35, rr * Math.cos(angle), rr * Math.sin(angle)]);
+        box(g, [1.16, 2.6, 0], [0.7, 0.12, 1.1], dark);
+        cylinder(g, [1.16, 2.33, 0], 0.251, 0.64, 0xd5893b);
+        for (const y of [2.04, 2.55, 2.69]) cylinder(g, [1.16, y, 0], 0.282, 0.08, dark);
+        cylinder(g, [1.16, 2.68, 0.52], 0.414, 0.19, dark, 'z', 48);
+        cylinder(g, [1.16, 2.68, 0.62], 0.362, 0.025, enamel, 'z', 48);
+        ring(g, [1.16, 2.68, 0.635], 0.375, 0.035, alloy, 'z');
+        for (let i = 0; i <= 10; i++) {
+          const a = (i / 10 - 0.5) * 1.48 * PI;
+          box(g, [1.16 + 0.29 * sin(a), 2.68 + 0.29 * cos(a), 0.641], [0.02, 0.059, 0.01], graphite).rotation.z = -a;
         }
-        coords.push([0.35, 0, 0], [3.8, 0, 0]); perm = stream(g, coords, C.product, 55, 0.08);
-        product = stream(g, [[3.35, 0, 0], [4, 0, 0]], C.product, 12, 0.12);
-        brine = stream(g, [[2.4, 0.8, 0.8], [2.9, 0.8, 0.8], [3.7, 0.8, 1.55]], C.brine, 36, 0.095);
-        ctx.label('卷绕膜片 / 产水流道', -0.6, 1.6, -0.3);
-        ctx.label('进水 →', -3.15, 1.5, 0.3); ctx.label('浓水 →', 3.25, 1.15, 1.55);
-        ctx.label('中心集水管 → 产水', 2.6, -0.7, 0.5);
+        pointer = group(g, [1.16, 2.68, 0.665]);
+        box(pointer, [0, 0.11, 0], [0.03, 0.27, 0.021], ink(0xc2472c));
+        cylinder(pointer, [0, 0, 0.01], 0.044, 0.03, dark, 'z');
+        pressure = group(g);
+        for (const x of [0.56, 1.76]) arrow(pressure, [x, 2.36, 0.24], [x, 1.61, 0.24], 0.042, ink(0xd77926));
+        water = beads(g, blue, 66);
+        ions = beads(g, copper, 48);
+        net = arrow(g, [-0.85, 0, 0], [0.85, 0, 0], 0.055, ink(0x059f8c));
+        net.position.set(0, 0.67, 0.96);
+        label('半透膜', [0, 1.84, -0.22]);
+        label('盐水侧活塞', s => [1.92, 1.465 - s.appliedBar * 0.003, 0.58]);
+        label('淡水', [-1.53, 0.36, 0.54], 'bottom');
+        label('盐水与离子', [1.31, 0.4, 0.63], 'bottom');
       },
-      tick: function (g, s, t) {
-        var active = s.feasible && s.flux > 0;
-        feedStreams.forEach(function (f) { f.update(t, 0.12); });
-        perm.update(t, 0.04 + clamp(s.flux, 0, 30) * 0.005, active ? s.recovery : 0);
-        product.update(t, 0.2, active ? s.recovery : 0); brine.update(t, 0.17, active ? 1 - s.recovery : 1);
-      },
-      describe: function (s) { return '进水 ' + s.appliedBar.toFixed(0) + ' bar · 净驱动压 ' + s.netPressure.toFixed(1) + ' bar · 通量 ' + s.flux.toFixed(1) + ' LMH · ' + (s.feasible ? '目标回收率 ' + Math.round(s.recovery * 100) + '%' : '压力不足：停止产水') + ' · 膜层与水路放大示意'; }
-    });
-  }
-
-  /* G: pipes and particles share paths so every flow reaches its equipment.
-   * The brine outfall is a separate branch with a visible diffuser manifold. */
-  function plant(host, getState) {
-    var flows = [], outflows = [], brineFlow;
-    return view(host, {
-      title: '海水淡化厂与浓盐水排放支线', state: getState, radius: 16.8, theta: 1.28, phi: 0.95, ty: 0.3,
-      legend: [['海水进水', '#e0955a'], ['产水 / 配水', '#5bc8be'], ['浓盐水支线', '#e05a5f']],
-      build: function (g, ctx) {
-        box(g, 0, -0.18, -0.4, 14.4, 0.3, 4.1, 0x60666a);
-        box(g, 0, -0.32, 3.2, 14.4, 0.15, 3.1, 0x3f657a, 0.75);
-        /* Intake screen. */
-        box(g, -5.4, 0.18, 3.1, 0.9, 0.6, 0.8, 0x667e8d);
-        for (var s = 0; s < 6; s++) box(g, -5.75 + s * 0.14, 0.22, 3.52, 0.04, 0.6, 0.04, C.metal);
-        /* Pretreatment tanks with exposed water surfaces. */
-        [-3.9, -2.9].forEach(function (x) {
-          cylinder(g, x, 0.56, -0.25, 0.42, 1.1, C.metal);
-          var top = mesh(g, new THREE.CircleGeometry(0.39, 32), mat(C.water), x, 1.04, -0.25); top.rotation.x = -Math.PI / 2;
-        });
-        /* High-pressure pump and motor. */
-        box(g, -1.5, 0.1, 0, 1.4, 0.16, 1, 0x343b43);
-        cylinder(g, -1.6, 0.4, 0, 0.28, 0.8, C.feed, 'x');
-        box(g, -1.05, 0.4, 0, 0.35, 0.55, 0.6, C.metal);
-        /* Three parallel membrane pressure vessels with a visible skid. */
-        box(g, 0.7, 0.12, 0, 2.4, 0.18, 2, 0x3d454d);
-        [-0.66, 0, 0.66].forEach(function (z) {
-          cylinder(g, 0.7, 0.65, z, 0.25, 2, 0xd4d9df, 'x');
-          ring(g, -0.3, 0.25, C.feed, 0.65, z); ring(g, 1.7, 0.25, C.product, 0.65, z);
-          path(g, [[-0.55, 0.32, 0], [-0.55, 0.65, z], [-0.3, 0.65, z]], C.feed);
-          path(g, [[1.7, 0.65, z], [1.95, 0.65, z], [1.95, 0.32, 0]], C.product);
-          path(g, [[1.7, 0.65, z], [1.8, 0.28, z], [1.8, 0.28, 1.1]], C.brine, 0.035);
-        });
-        /* Post treatment / clear well, then distribution. */
-        cylinder(g, 3.3, 0.7, 0, 0.6, 1.4, C.product, null, 0.35);
-        cylinder(g, 4.45, 0.4, -0.5, 0.27, 0.8, C.metal);
-        box(g, 5.8, 0.65, -0.6, 0.7, 1.3, 0.8, 0x9aa5b0);
-        box(g, 6.65, 0.95, 0.2, 0.7, 1.9, 0.8, 0x87939f);
-        for (var win = 0; win < 4; win++) box(g, 6.65, 0.4 + win * 0.35, 0.61, 0.38, 0.12, 0.02, C.water);
-        flows.push(stream(g, [[-5.4, 0.3, 3.1], [-5.4, 0.3, 0], [-3.9, 0.3, 0], [-1.6, 0.3, 0], [-0.55, 0.32, 0]], C.feed, 55, 0.13));
-        flows.push(stream(g, [[-0.55, 0.32, 0], [-0.55, 0.65, 0], [1.7, 0.65, 0]], C.feed, 24, 0.09));
-        outflows.push(stream(g, [[1.95, 0.32, 0], [3.3, 0.32, 0], [4.45, 0.32, 0], [6.65, 0.32, 0]], C.product, 65, 0.12));
-        /* Concentrate pressure recovery is shown as equipment on its branch. */
-        cylinder(g, 2.6, 0.35, 1.2, 0.23, 0.6, C.metal);
-        brineFlow = stream(g, [[1.8, 0.28, 1.1], [2.6, 0.28, 1.1], [2.6, 0.08, 3.8], [0, 0.08, 3.8]], C.brine, 55, 0.12);
-        path(g, [[-1.3, 0.08, 3.8], [1.3, 0.08, 3.8]], C.brine, 0.07);
-        for (var d = -1; d <= 1; d += 0.5) {
-          outflows.push(stream(g, [[d, 0.08, 3.8], [d, 0.4, 3.8], [d + 0.18, 0.52, 4.3]], C.brine, 8, 0.08));
+      tick(g, s, t) {
+        const direction = s.direction === 'in' ? 1 : s.direction === 'out' ? -1 : 0;
+        const level = 1.31 - s.appliedBar * 0.003;
+        plate.position.y = saline.scale.y = level;
+        saline.position.y = level / 2;
+        pointer.rotation.z = (0.5 - clamp(s.appliedBar / 65, 0, 1)) * 1.48 * PI;
+        pressure.visible = s.appliedBar > 0;
+        net.visible = direction !== 0;
+        net.rotation.y = direction === -1 ? PI : 0;
+        for (let i = 0; i < 66; i++) {
+          // Balanced: equal opposing crossings. Salt never crosses the film.
+          const sign = direction || (i % 2 ? 1 : -1);
+          const v = direction ? 0.036 + 0.1 * s.flux : 0.025;
+          const x = sign * (((i * 0.618 + t * v) % 1) - 0.5) * 4.29;
+          water.place(i, x, 0.13 + (i * 0.357 % 1) * (level - 0.26) + 0.02 * sin(i + t), (i * 0.787 % 1 - 0.5) * 1.38, 0.044);
         }
-        ctx.label('01 取水', -5.4, 0.7, 3.1); ctx.label('02 预处理', -3.4, 1.4, 0);
-        ctx.label('03 高压泵', -1.6, 0.9, 0); ctx.label('04 RO 膜组', 0.7, 1.2, 0);
-        ctx.label('05 再矿化 / 消毒', 3.5, 1.8, 0); ctx.label('06 配水', 6.3, 2.1, 0);
-        ctx.label('浓盐水 → 扩散器', 0, 0.7, 4.4);
+        water.commit();
+        const count = Math.max(1, Math.round(48 * s.tds / 70000));
+        for (let i = 0; i < count; i++) {
+          ions.place(i, 0.16 + (i * 0.56984 % 1) * 2.0, 0.13 + (i * 0.21361 % 1) * (level - 0.26) + 0.028 * sin(i + t), (i * 0.743 % 1 - 0.5) * 1.36, 0.069);
+        }
+        ions.commit(count);
       },
-      tick: function (g, s, t) {
-        var y = clamp(s.recovery, 0.2, 0.7);
-        flows.forEach(function (f) { f.update(t, 0.12); });
-        brineFlow.update(t, 0.12, 1 - y);
-        outflows.forEach(function (f, i) { f.update(t, 0.16, i === 0 ? y : 1 - y); });
-      },
-      describe: function (s) {
-        return '进水 100% = 产水 ' + Math.round(s.recovery * 100) + '% + 浓水 ' + Math.round((1 - s.recovery) * 100) + '% · 浓水 ' + (s.brineTds / 1000).toFixed(1) + ' g/L · 流程示意，未计算排海扩散与设备尺寸';
+      describe(s) {
+        const net = s.direction === 'in' ? '渗透，淡水 → 盐水' : s.direction === 'out' ? '反渗透，盐水 → 淡水' : '动态平衡，净通量为零';
+        return net + '　·　π ' + s.pi.toFixed(1) + ' bar　·　外压 ' + s.appliedBar.toFixed(1) + ' bar　·　压头与活塞行程为示意';
       }
     });
   }
-  DL.gl = { view: view, osmosis: osmosis, spiralRO: spiralRO, plant: plant };
+
+  // X is the element axis. Angle zero is the top of the tube, positive
+  // angles wind toward +Z. The cutaway removes a real longitudinal sector.
+  const radial = (x, r, a) => [x, r * cos(a), r * sin(a)];
+  function sleeve(x0, x1, inner, outer, a0, a1) {
+    const shape = new T.Shape();
+    shape.absarc(0, 0, outer, a0 + PI / 2, a1 + PI / 2, false);
+    shape.absarc(0, 0, inner, a1 + PI / 2, a0 + PI / 2, true);
+    shape.closePath();
+    return new T.ExtrudeGeometry(shape, {depth: x1 - x0, bevelEnabled: false, curveSegments: 48})
+      .rotateY(PI / 2).translate(x0, 0, 0);
+  }
+  const windRadius = a => 0.314 + 0.235 * a / tau;
+  const turns = 4.25 * tau;
+  function wrapGeometry(start, end, offset, removed) {
+    const pos = [], indices = [];
+    const n = 408;
+    for (let i = 0; i <= n; i++) {
+      const a = turns * i / n, r = windRadius(a) + offset;
+      pos.push(...radial(start, r, a), ...radial(end, r, a));
+      const phase = (a - 0.5 * turns / n + tau) % tau;
+      if (i && (removed == null || removed === (phase < PI * 0.72 || phase > PI * 1.93))) {
+        const j = 2 * i;
+        indices.push(j - 2, j - 1, j, j - 1, j + 1, j);
+      }
+    }
+    const geom = new T.BufferGeometry();
+    geom.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geom.setIndex(indices); geom.computeVertexNormals();
+    return geom;
+  }
+
+  function collector(g, k) {
+    // Cut out real perforations in a flat repeat cell, then roll it onto the
+    // pipe. The transparent channel and the solid inlet plug are independent.
+    const r = 0.253, w = 0.45, n = 8, h = tau * r / n;
+    const cell = new T.Shape();
+    cell.moveTo(-w / 2, -h / 2);
+    cell.lineTo(w / 2, -h / 2); cell.lineTo(w / 2, h / 2);
+    cell.lineTo(-w / 2, h / 2); cell.closePath();
+    const hole = new T.Path();
+    hole.absarc(0, 0, 0.055, 0, tau, true);
+    cell.holes.push(hole);
+    const geom = new T.ExtrudeGeometry(cell, {depth: 0.026, bevelEnabled: false, curveSegments: 8});
+    const points = geom.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      const a = points.getY(i) / r, radius = r + points.getZ(i);
+      points.setXYZ(i, points.getX(i), radius * cos(a), radius * sin(a));
+    }
+    geom.computeVertexNormals();
+    const wall = k.batch(g, geom, k.metal(0xccdeea), 10 * n);
+    for (let i = 0; i < 10 * n; i++) {
+      wall.place(i, (Math.floor(i / n) - 4.5) * w, 0, 0, 1, 1, 1, i % n * tau / n);
+    }
+    wall.commit();
+    k.cylinder(g, [-2.31, 0, 0], 0.286, 0.13, graphite, 'x');
+    k.cylinder(g, [0, 0, 0], 0.212, 4.5, k.glass(aqua, 0.55), 'x');
+  }
+
+  function spiralRO(host, state) {
+    let cover, drain, outlet, reject, outletArrow;
+    const feed = [];
+    const bounds = [];
+    for (let i = 0; i < 32; i++) {
+      for (const x of [-2.5, 2.5]) bounds.push(radial(x, 1.52, i * tau / 32));
+    }
+    bounds.push([-3.7, -0.23, 0.7], [4.25, 1.04, 0.91], [3.86, -0.3, -0.3]);
+    return view(host, {
+      title: '卷式反渗透膜元件与三条水路', state, bounds, cutaway: true,
+      presets: [
+        {name: '立体剖视', az: 0.64, el: 0.32},
+        {name: '沿轴观察', az: PI / 2, el: 0},
+        {name: '侧面流向', az: 0, el: 0.06}
+      ],
+      legend: [['进水 · 轴向流动', '#e29136'], ['产水 · 卷入中心管', '#09b59c'], ['浓水 · 端部排出', '#e35b52']],
+      build(g, k) {
+        const {group, mesh, cylinder, rod, pipe, stream, metal, glass, ink, label, arrow} = k;
+        cover = group(g);
+        k.shadow(g, [0, -1.61, 0], 7.8, 4.4, 0.32);
+        const a0 = 0.72 * PI, a1 = 1.93 * PI;
+        for (const [body, from, to] of [[g, a0, a1], [cover, a1, tau + a0]]) {
+          mesh(body, sleeve(-2.27, 2.27, 1.344, 1.428, from, to), metal(0x5c778a));
+          for (const sign of [-1, 1]) {
+            for (const [x, w, r, material] of [
+              [1.75, 0.055, 1.45, metal(steel)], [1.89, 0.035, 1.44, aqua],
+              [2.15, 0.2, 1.49, metal(steel)], [2.31, 0.125, 1.445, graphite]
+            ]) {
+              mesh(body, sleeve(sign * x - w / 2, sign * x + w / 2, 1.336, r, from, to), material);
+            }
+          }
+        }
+        for (const angle of [a0, a1]) {
+          rod(g, radial(-2.35, 1.379, angle), radial(2.35, 1.379, angle), 0.028, 0xeac398);
+        }
+        // Paired membrane faces and a textured permeate spacer form a leaf.
+        // Retain an uncut strip at the outlet to expose the entire spiral.
+        for (const [offset, material] of [[0, 0xa5bfd4], [0.026, 0x229889], [0.052, 0xe7f0ee]]) {
+          mesh(g, wrapGeometry(-2.23, 1.94, offset, false), material);
+          mesh(cover, wrapGeometry(-2.23, 1.94, offset, true), material);
+          mesh(g, wrapGeometry(1.94, 2.28, offset, null), material);
+        }
+        for (let i = 0; i < 4; i++) {
+          const edge = a0 + tau * i;
+          for (const [dr, col] of [[0, 0x81a8c3], [0.028, 0x148a83], [0.052, 0xe2f0ed]]) {
+            const r = windRadius(edge) + dr;
+            rod(g, radial(-2.2, r, edge), radial(1.94, r, edge), 0.015, col);
+          }
+        }
+        collector(g, k);
+        for (let i = 0; i < 10; i++) {
+          const a = i * tau / 10;
+          for (const x of [-2.348, 2.348]) {
+            cylinder(g, radial(x, 1.391, a), 0.052, 0.11, metal(steel), 'x', 6);
+          }
+        }
+        for (const x of [-2.286, 2.316]) {
+          mesh(g, sleeve(x, x + 0.063, 1.335, 1.452, 0, tau), metal(0xa5b6c3));
+          for (let i = 0; i < 6; i++) {
+            const a = tau * i / 6;
+            rod(g, radial(x, 0.27, a), radial(x, 1.35, a), 0.029, metal(0xccdce0));
+          }
+        }
+        // Feed and retentate share the axial spacer, outside the sealed
+        // permeate tube. Only the permeate stream follows the winding inward.
+        const theta = 0.585 * PI;
+        for (let i = 0; i < 4; i++) {
+          const r = windRadius(theta + i * tau) + 0.14;
+          const path = pipe(g, [radial(-3.32, r, theta), radial(2.27, r, theta)], 0.027, glass(copper, 0.58));
+          feed.push(stream(g, path, 0xe48222, 0.037, 16));
+        }
+        arrow(g, [-3.68, -0.2, 0.76], [-2.56, -0.2, 0.76], 0.047, ink(0xdd7c1b));
+        const spiral = [];
+        for (let i = 0; i <= 272; i++) {
+          const a = turns * (1 - i / 272);
+          spiral.push(new T.Vector3(...radial(0.225, windRadius(a) + 0.026, a)));
+        }
+        spiral.unshift(new T.Vector3(...radial(0.225, 1.432, turns)));
+        spiral.push(new T.Vector3(0.225, 0, 0), new T.Vector3(2.3, 0, 0));
+        const winding = new T.CatmullRomCurve3(spiral);
+        pipe(g, winding, 0.018, glass(aqua, 0.68));
+        drain = stream(g, winding, 0x00bc9d, 0.048, 84);
+        const clean = pipe(g, [[2.23, 0, 0], [3.5, 0, 0]], 0.216, glass(0x0fb8a7, 0.37));
+        for (const x of [2.36, 2.55, 3.43]) {
+          mesh(g, sleeve(x, x + 0.075, 0.197, 0.292, 0, tau), metal(steel));
+        }
+        outlet = stream(g, clean, 0x05b59a, 0.07, 9);
+        outletArrow = arrow(g, [3.48, 0, 0], [3.93, 0, 0], 0.066, ink(0x00ac93));
+        const waste = pipe(g, [[2.23, -0.26, 0.95], [2.68, -0.26, 0.95], [2.68, 1.02, 0.95], [3.78, 1.02, 0.95]], 0.136, glass(red, 0.52), 0.22);
+        reject = stream(g, waste, 0xdb4536, 0.058, 14);
+        for (const [x, y] of [[2.43, -0.26], [3.66, 1.02]]) {
+          mesh(g, sleeve(x, x + 0.092, 0.123, 0.182, 0, tau).translate(0, y, 0.95), metal(steel));
+        }
+        arrow(g, [3.73, 1.02, 0.95], [4.22, 1.02, 0.95], 0.058, ink(red));
+        label('进水', [-3.2, -0.2, 0.76]);
+        label('卷绕膜片', [0.05, 0.86, -0.18], 'top', (s, cut) => cut);
+        label('浓水出口', [3.66, 1.02, 0.95]);
+        label('带孔集水管', [-0.6, 0, 0.26], 'bottom', (s, cut) => cut);
+        label('产水出口', [3.4, 0, 0], 'bottom');
+      },
+      tick(g, s, t, cut) {
+        cover.visible = !cut;
+        for (let i = 0; i < feed.length; i++) feed[i](t * 0.14 + i * 0.16);
+        const fraction = s.feasible ? s.recovery : 0;
+        drain(t * (0.036 + 0.0016 * clamp(s.flux, 0, 30)), fraction);
+        outlet(t * 0.34, fraction);
+        outletArrow.visible = s.feasible;
+        reject(t * 0.2, 1 - fraction);
+      },
+      describe(s) {
+        return '净驱动压 ' + s.netPressure.toFixed(1) + ' bar　·　通量 ' + s.flux.toFixed(1) + ' LMH　·　' +
+          (s.feasible ? '产水 ' + s.outlet.P.toFixed(0) + ' m³/h' : '目标工况压力不足，停止产水') + '　·　流道放大示意';
+      }
+    });
+  }
+
+  // A coastal process train. The city connection and the offshore diffuser
+  // have separate manifolds. Do not interpret the scale as a setback distance.
+  function plant(host, state) {
+    const feed = [], product = [], waste = [];
+    const bounds = corners([-6.65, -0.62, -2.98], [6.65, 0.12, 3.58]);
+    bounds.push(...corners([-5.1, 0, -2.45], [4.54, 2.03, 0.27]), [5.8, 2.92, -1.99]);
+    return view(host, {
+      title: '沿海反渗透淡化厂取水、处理、供水及回排', state, bounds,
+      presets: [
+        {name: '全厂鸟瞰', az: -0.47, el: 0.56},
+        {name: '俯视管线', az: 0, el: 1.49},
+        {name: '膜组近景', az: 0.46, el: 0.31, bounds: corners([-2.75, 0, -1.83], [2.1, 1.94, 0.6])},
+        {name: '排放支线', az: 0.31, el: 0.68, bounds: corners([-2.35, -0.39, 0.35], [2.38, 0.9, 3.58])}
+      ],
+      legend: [['海水进口', '#df8820'], ['产水及配水', '#0ba892'], ['浓盐水支线', '#ea5d55']],
+      build(g, k) {
+        const {box, cylinder, ring, sphere, rod, metal, ink, glass, label} = k;
+        const alloy = metal(steel), dark = metal(graphite), rail = 0xf3b964;
+        const paths = {
+          feed: [feed, 0xe79527, 0xffe493], clean: [product, 0x08a697, 0x91ffdc], waste: [waste, 0xda5147, 0xffc5ae]
+        };
+        function conduit(which, path, radius = 0.088, n = 16) {
+          const [list, color, light] = paths[which];
+          const curve = k.pipe(g, path, radius, glass(color, 0.66), 0.15);
+          list.push(k.stream(g, curve, light, radius * 0.68, n));
+        }
+        function deck(p, size) {
+          box(g, p, size, 0x718797);
+          const [x, y, z] = p;
+          box(g, [x, y + size[1] / 2, z], [size[0], 0.048, size[2]], 0xdde6e8);
+          k.shadow(g, [x, 0.008, z], size[0] * 1.62, size[2] * 1.53, 0.36);
+        }
+
+        // Quay and sea. Water-line details sit below the two exposed pipes.
+        k.shadow(g, [0, -0.66, 0], 18.6, 9.2, 0.42);
+        box(g, [0, -0.475, 0.3], [13.3, 0.29, 6.56], dark);
+        box(g, [0, -0.18, -0.93], [13.3, 0.34, 4.1], 0xb1c0c6);
+        box(g, [0, -0.012, -0.93], [13.3, 0.024, 4.1], 0xd7e0e1);
+        box(g, [0, -0.23, 2.35], [13.29, 0.27, 2.46], 0x418dab);
+        box(g, [0, -0.071, 2.35], [13.29, 0.08, 2.46], glass(0x69cee2, 0.6)).renderOrder = -5;
+        for (let i = 0; i < 42; i++) {
+          const x = ((i * 0.619 + 0.17) % 1 - 0.5) * 12.45;
+          const z = 1.23 + (i * 0.341 % 1) * 2.23;
+          box(g, [x, -0.029, z], [0.19 + 0.27 * (i % 4) / 3, 0.006, 0.021], ink(0xbcebf3, 0.55));
+        }
+        for (let i = -6; i <= 6; i++) {
+          box(g, [i, 0.02, 1.06], [0.96, 0.12, 0.14], 0x70858f);
+          box(g, [i, 0.088, 1.06], [0.48, 0.014, 0.145], rail);
+          box(g, [i, 0.01, -2.68], [0.54, 0.019, 0.054], enamel);
+        }
+        // Intake screen isolated from the red diffuser header.
+        const ix = -5.86;
+        cylinder(g, [ix, 0.1, 2.62], 0.4, 0.34, 0x315e75);
+        for (let i = 0; i < 14; i++) {
+          cylinder(g, [ix + 0.43 * cos(tau * i / 14), 0.16, 2.62 + 0.43 * sin(tau * i / 14)], 0.022, 0.37, alloy, 'y', 8);
+        }
+        for (const y of [0.025, 0.34]) ring(g, [ix, y, 2.62], 0.43, 0.041, alloy);
+        cylinder(g, [ix, 0.34, 2.62], 0.39, 0.046, 0x86a4b7);
+        conduit('feed', [[ix, 0.19, 2.62], [ix, 0.59, 2.62], [ix, 0.59, -1.91], [-4.73, 0.59, -1.91]], 0.115, 23);
+        for (const z of [-1.41, 0.74, 1.28, 2.17]) cylinder(g, [ix, 0.59, z], 0.156, 0.09, dark, 'z');
+
+        // Two open pretreatment cells with actual baffles, a shared bridge,
+        // aluminium steps and guard rails.
+        deck([-4.03, 0.07, -0.94], [2.38, 0.14, 3.12]);
+        for (const x of [-4.56, -3.5]) {
+          for (const dx of [-0.51, 0.51]) box(g, [x + dx, 0.49, -0.98], [0.074, 0.71, 2.75], 0x91aab8);
+          for (const z of [-2.315, 0.355]) box(g, [x, 0.49, z], [1.07, 0.72, 0.08], enamel);
+          box(g, [x, 0.49, -0.98], [0.962, 0.4, 2.57], x < -4 ? 0x66b4c6 : 0x75ccca);
+          for (let i = 0; i < 6; i++) {
+            box(g, [x + (i % 2 ? 0.09 : -0.09), 0.677, -2 + i * 0.41], [0.81, 0.11, 0.036], enamel);
+          }
+        }
+        for (let i = 0; i < 9; i++) box(g, [-5.02 + i * 0.245, 0.88, -0.83], [0.225, 0.074, 0.46], alloy);
+        for (const z of [-1.03, -0.63]) {
+          for (const x of [-5.12, -4.03, -2.94]) cylinder(g, [x, 1.065, z], 0.022, 0.38, dark);
+          rod(g, [-5.13, 1.25, z], [-2.93, 1.25, z], 0.03, rail);
+        }
+        for (let i = 0; i < 4; i++) box(g, [-4.02, 0.2 + i * 0.165, 0.86 - i * 0.15], [0.42, 0.07, 0.16], alloy);
+        conduit('feed', [[-3.12, 0.54, 0.04], [-2.09, 0.54, 0.04]], 0.101, 7);
+
+        // Pump casing, shaft coupling, motor fins and a pressure dial.
+        deck([-2.09, 0.09, -0.89], [1.18, 0.18, 2.64]);
+        box(g, [-2.09, 0.27, -1.09], [0.6, 0.16, 1.89], dark);
+        cylinder(g, [-2.09, 0.63, -1.48], 0.364, 1.09, 0x257c85, 'z');
+        for (let i = 0; i < 7; i++) cylinder(g, [-2.09, 0.63, -1.91 + i * 0.131], 0.401, 0.04, 0x52989f, 'z');
+        cylinder(g, [-2.09, 0.63, -0.65], 0.156, 0.73, alloy, 'z');
+        cylinder(g, [-2.09, 0.63, -0.17], 0.421, 0.41, 0x32667b, 'z');
+        ring(g, [-2.09, 0.63, 0.053], 0.355, 0.043, alloy, 'z');
+        cylinder(g, [-2.09, 0.63, 0.07], 0.14, 0.075, rail, 'z');
+        rod(g, [-2.09, 0.89, -0.18], [-2.09, 1.25, -0.18], 0.036, alloy);
+        cylinder(g, [-2.09, 1.31, -0.18], 0.179, 0.082, dark, 'z');
+        cylinder(g, [-2.09, 1.31, -0.132], 0.143, 0.018, enamel, 'z');
+        rod(g, [-2.09, 1.31, -0.115], [-2.01, 1.392, -0.115], 0.014, red);
+        conduit('feed', [[-1.81, 0.67, -0.15], [-1.32, 0.67, -0.15], [-1.32, 0.67, -0.59], [-1.14, 0.67, -0.59]], 0.102, 7);
+
+        // Six parallel pressure vessels. Centre ports collect permeate, while
+        // the separate eccentric ports lead down to the reject manifold.
+        deck([0.32, 0.075, -1.1], [3.25, 0.15, 2.29]);
+        for (const x of [-0.59, 1.13]) {
+          for (const z of [-2.14, -0.075]) box(g, [x, 1.04, z], [0.091, 1.83, 0.093], dark);
+          for (const y of [0.28, 0.84, 1.4, 1.96]) box(g, [x, y, -1.1], [0.105, 0.072, 2.15], dark);
+        }
+        for (const z of [-1.63, -0.59]) {
+          for (const y of [0.56, 1.12, 1.68]) {
+            cylinder(g, [0.285, y, z], 0.23, 2.45, enamel, 'x', 40);
+            for (const x of [-0.89, 1.46]) cylinder(g, [x, y, z], 0.24, 0.14, 0x1e7185, 'x');
+            for (const x of [-0.59, 1.13]) cylinder(g, [x, y, z], 0.243, 0.067, alloy, 'x');
+            cylinder(g, [-1.056, y, z], 0.085, 0.2, copper, 'x');
+            cylinder(g, [1.72, y, z], 0.058, 0.42, aqua, 'x');
+            rod(g, [1.48, y, z + 0.14], [1.64, y, z + 0.39], 0.051, red);
+          }
+          for (const [x, dz, color] of [[-1.14, 0, copper], [1.91, 0, aqua], [1.64, 0.39, red]]) {
+            cylinder(g, [x, 1.108, z + dz], 0.077, 1.27, color);
+          }
+        }
+        for (const [x, z, y, color] of [[-1.14, -1.11, 0.67, copper], [1.91, -1.11, 0.58, aqua], [1.64, -0.72, 0.55, red]]) {
+          cylinder(g, [x, y, z], 0.081, 1.06, color, 'z');
+        }
+        conduit('clean', [[1.91, 0.58, -1.63], [2.28, 0.58, -1.63], [2.28, 1.55, -1.63], [2.83, 1.55, -1.63]], 0.086, 14);
+        // Remineralisation and final conditioning. Each shell has a dished
+        // crown, an inspection port and skirt. The product exits inland.
+        deck([3.32, 0.079, -1.12], [2.48, 0.158, 2.78]);
+        for (const [x, z, r, h] of [[2.89, -1.63, 0.51, 1.49], [3.82, -0.51, 0.607, 1.11]]) {
+          const mat = x < 3 ? 0x329a99 : 0xd6e5e9;
+          cylinder(g, [x, 0.21, z], r + 0.038, 0.136, dark);
+          cylinder(g, [x, 0.27 + h / 2, z], r, h, mat, 'y', 48);
+          sphere(g, [x, 0.27 + h, z], [r, r * 0.51, r], mat);
+          for (const y of [0.4, h + 0.19]) ring(g, [x, y, z], r, 0.034, alloy);
+          cylinder(g, [x, h + 0.56, z], 0.133, 0.142, dark);
+          cylinder(g, [x, h * 0.61 + 0.2, z + r], 0.144, 0.097, alloy, 'z');
+          cylinder(g, [x, h * 0.61 + 0.2, z + r + 0.05], 0.099, 0.015, 0x25465b, 'z');
+        }
+        conduit('clean', [[2.89, 0.55, -1.26], [2.89, 0.55, -0.51], [3.38, 0.55, -0.51]], 0.09, 9);
+        conduit('clean', [[4.24, 0.69, -0.51], [4.83, 0.69, -0.51], [4.83, 0.69, -1.12], [5.46, 0.69, -1.12]], 0.098, 14);
+        deck([5.61, 0.091, -1.09], [1.84, 0.182, 2.98]);
+        for (const [x, z, h] of [[5.56, -1.11, 1.54], [6.05, -1.97, 2.46], [5.28, -2.06, 1.85], [6.09, -0.35, 1.05], [5.31, -0.27, 0.66]]) {
+          box(g, [x, 0.19 + h / 2, z], [0.65, h, 0.7], 0xd6e1e3);
+          box(g, [x, 0.19 + h, z], [0.69, 0.066, 0.74], 0x7491a0);
+          box(g, [x + 0.098, 0.27 + h, z], [0.27, 0.15, 0.33], 0x9fb4ba);
+          for (let y = 0.47; y < h + 0.08; y += 0.287) {
+            box(g, [x, y, z + 0.352], [0.455, 0.103, 0.015], 0x406d86);
+            box(g, [x - 0.329, y, z], [0.015, 0.103, 0.46], 0x53849a);
+          }
+        }
+        conduit('waste', [[1.64, 0.55, -0.2], [1.64, 0.55, 0.644], [0, 0.55, 0.644], [0, 0.55, 2.02], [0, 0.108, 2.02], [0, 0.108, 2.67]], 0.103, 30);
+        for (const sign of [-1, 1]) {
+          conduit('waste', [[0, 0.108, 2.67], [sign * 1.64, 0.108, 2.67]], 0.093, 10);
+          for (const dx of [0.41, 1.02, 1.64]) {
+            const x = dx * sign;
+            cylinder(g, [x, 0.108, 2.67], 0.126, 0.136, dark, 'x');
+            conduit('waste', [[x, 0.108, 2.67], [x, 0.31, 2.67], [x + sign * 0.094, 0.42, 2.91]], 0.057, 6);
+            ring(g, [x + sign * 0.094, 0.031, 3.03], 0.2, 0.012, ink(0xc0ecfc, 0.86));
+          }
+        }
+        k.instanceStatic(g);
+        label('01 取水', [ix, 0.43, 2.62], 'bottom');
+        label('02 预处理', [-4.05, 1.22, -0.85]);
+        label('03 高压泵', [-2.09, 1.31, -0.12]);
+        label('04 膜组', [0.14, 1.91, -0.59]);
+        label('05 再矿化与消毒', [3.69, 0.78, 0.054], 'bottom');
+        label('06 配水', [5.88, 2.36, -1.92]);
+        label('浓水扩散器', [0.4, 0.35, 2.72], 'bottom');
+      },
+      tick(g, s, t) {
+        for (const run of feed) run(t * 0.21);
+        for (const run of product) run(t * 0.31, s.recovery);
+        for (const run of waste) run(t * 0.24, 1 - s.recovery);
+      },
+      describe(s) {
+        return '产水 ' + Math.round(100 * s.recovery) + '%　·　浓水 ' + Math.round(100 * (1 - s.recovery)) +
+          '% / ' + (s.brineTds / 1000).toFixed(1) + ' g/L　·　流程示意，不模拟排海扩散';
+      }
+    });
+  }
+  DL.gl = {osmosis, spiralRO, plant};
 })();

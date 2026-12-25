@@ -1,13 +1,13 @@
-# Motor Lab · v3.1 自动演示与同步对比
+# Motor Lab · 电机原理实验室
 
 主仓库：[CZL-Homelab/Visualization-of-Science-and-Engineering](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering)。
 正式网站：[Motor Lab](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/motor-lab/)。
 
 源码位于仓库的 `Projects/motor-lab/`。可克隆到任意本地路径。协作请先读根目录 [贡献指南](../../CONTRIBUTING.md) 和本目录 [AGENTS.md](AGENTS.md)。
 
-## v3.1
+## 从运转到拆解
 
-- 六类电机默认进入完整运行动画；12 秒后自动从第一幕开始，八幕结束后轮播下一类。
+- 系统允许动画时，先展示电机运转，12 秒后进入第一幕，八幕结束后轮播下一类。减少动态效果时从静止画面开始。
 - 自动讲解中连续展示运动、拆解、运镜、部件强调及画内字幕，可随时暂停或手动选择。
 - PMSM 三相按固定 A/B/C 颜色，以明暗表示电流绝对值，符号和亮点表示方向；桥图明暗不表示瞬时 PWM 开关状态。
 - 第 3/4/5 类的原理小图具有动态电流亮点、场轴/转子标记及支路动画。
@@ -24,15 +24,17 @@ PR 合并到组织仓库 main（或在明确授权下推送 main）后，`.githu
 
 ---
 
-# 电机原理 3D 实验室 · 离线版 v3.0
+## 离线运行
 
 直接双击 `index.html`，用支持 WebGL 的 Chrome、Edge、Firefox 或 Safari 打开。
+
+WebGL 不可用时，六类电机和双机对比自动显示二维轴向图。青色短线随转子转动，金色箭头表示磁场，罩极电机用两个局部区域显示磁通变化。仍可暂停、步进、调节负载、查看零件说明。三维剖切、拆解和镜头控件会隐藏。
 网页内嵌三维引擎、程序模型、样式与全部课程；不需要服务器、账号、npm 或联网。
 原厂资料链接需要网络。可选语音使用浏览器/操作系统的中文语音，是否离线取决于安装的语音包。
 
 ## 从哪里开始
 
-1. 选择一种电机，右侧从第 1 步开始。
+1. 选择一种电机，先观察运行剖面。可直接选择任意课程步骤。
 2. 点“自动讲解”：自动切换八个步骤，同时调整模型、分解距离、视角与重点部件。每步至少 18 秒；开启语音后等待本步朗读完成。
 3. 随时点击步骤编号、上一步/下一步，或“暂停讲解”自行阅读。
 4. 点击三维零件或下方零件索引，阅读其作用；“单独查看”放大研究该部件。
@@ -65,9 +67,15 @@ PR 合并到组织仓库 main（或在明确授权下推送 main）后，`.githu
 
 原有的原理文章、分类对照、效率损耗账本、风机相似定律、常见误区和资料链接继续保留。
 
+## 观察结构
+
+[进入电机实验台](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/motor-lab/index.html#lab)。剖面移开近侧的部分定子和绕组，以便查看转子、气隙与绕线。轴向观察保留完整定子环。切换到电刷、铜环、鼠笼或驱动板时，可结合标注和“单独查看”检查连接关系。磁通路径和运动速度都经过示意化处理。
+
+在双模型对比中拖动一个模型，可以同步改变观察方向。暂停后仍可换幕、检查增加负载时两个工作点的差异。两侧同步显示负载、转子转速和转差率、负载角或换向方式。对比操作保留主实验台的设置。
+
 ## 操作说明
 
-- 拖动或方向键：改变相机；滚轮或双指：缩放；“适配画面”：把当前可见部件放进画面。
+- 拖动或按方向键旋转。点选画布后可用滚轮缩放，也可使用双指、加减键或按钮。Home 或“适配”恢复取景。
 - “单独查看”：只显示选中零件；再次点击返回。“显示全部”取消选中。
 - “放大实验台”：放大工作区；再次点击或 Escape 返回。
 - 空格：暂停/继续电机动画（表单、按钮等具有焦点时保留原生按键行为）。
@@ -78,8 +86,8 @@ PR 合并到组织仓库 main（或在明确授权下推送 main）后，`.githu
 ## 主题与项目导航
 
 - 右上角按钮在深色与浅色之间切换；首次访问跟随系统 `prefers-color-scheme`，选择会写入 `localStorage` 的共享键 `czl-lab-theme`，并同步 `meta[name="theme-color"]`。两套主题都内联在 `index.html` 中，离线可用，不请求远程字体或样式。
-- 顶栏左侧的 `Lab Projects` 返回项目目录；页脚前的“换一个实验室”目录列出全部实验室、标记当前页，并提供返回目录的链接；滚动超过 600px 后右下角有“↑ 顶部”，页面较短时不显示。链接使用相对路径，Pages 子路径与 `_site` 的本地 `file://` 预览可解析；把单个文件复制到别处时，目录链接需要保持同样的站点结构。
-- 主题切换会通知三维引擎调整网格与坐标轴透明度；浅色为暖纸色舞台，深色维持石墨舞台。两种主题下都应检查标签、网格、焦点环与窄屏布局。
+- 顶栏左侧的 `Lab Projects` 返回项目目录；页脚前的“换一个实验室”目录列出全部实验室、标记当前页，并提供返回目录的链接；滚动后可用“↑ 顶部”返回，按钮在实验台区域自动避让。链接使用相对路径，Pages 子路径与 `_site` 的本地 `file://` 预览可解析；把单个文件复制到别处时，目录链接需要保持同样的站点结构。
+- 主题切换会通知三维引擎调整网格与坐标轴透明度；浅色使用浅灰蓝舞台，深色使用石墨舞台。两种主题下都应检查标签、网格、焦点环与窄屏布局。
 
 ## 教学边界
 
@@ -104,6 +112,7 @@ PR 合并到组织仓库 main（或在明确授权下推送 main）后，`.githu
 - `src/core.js`：原有课程、工作点、波形和损耗计算。
 - `src/courses.js`：48 个步骤、部件说明与六道检验题。
 - `src/engine.js`：三维几何、材质、标注、视角与动画。
+- `src/section.js` 在 WebGL 不可用时绘制二维轴向图，共用 `src/core.js` 的电流、磁场和工作点。
 - `src/app.js`：交互、分步讲解、可选语音、同步电路简图。
 - `vendor/three.min.js`：固定版本 Three.js 0.160.1；MIT 许可见 `vendor/THREE-LICENSE.txt`。使用 UMD 构建以保持 file:// 单文件运行，不依赖 CDN。
 - `build.py`：用 Python 标准库重新生成 `index.html`；修改源码后运行 `python build.py`。
@@ -123,7 +132,7 @@ PR 合并到组织仓库 main（或在明确授权下推送 main）后，`.githu
 
 2026-10-29
 
-## English — Motor Lab v3.1
+## English — Motor Lab
 
 Canonical repository: [CZL-Homelab/Visualization-of-Science-and-Engineering](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering). [Open Motor Lab](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/motor-lab/) or return to the [project directory](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/). Source is under Projects/motor-lab; no maintainer-specific filesystem path is required. Read the root contribution guide and local AGENTS.md.
 
@@ -135,6 +144,8 @@ Each of the six motors starts with a running showcase, then automatically enters
 
 Click a model part or its index to read its role; isolate it for closer inspection. Use assembly, cutaway, exploded and X-ray modes or the explosion slider. Drag or use arrow keys to rotate the camera; scroll/pinch to zoom. Fit view restores framing. Expand the lab and press Escape to exit. Space toggles motor motion unless a form/control has focus. Pause before stepping 60 electrical degrees to compare currents, field direction, diagrams and waveforms. Pausing the tour preserves current motor motion; motor pause/step ends automatic scene advancement. Changing scenes restores that scene's defaults.
 
+Without WebGL, `src/section.js` draws axial diagrams of all six motors and the synchronized pairs. Step or change the load to track the rotor mark, field direction or local shaded-pole flux. The meters under each motor report load and shaft speed alongside slip, angle or commutation type. The 2D view shares the 3D model’s currents and operating point. Only the three-dimensional view supports cutaway, explosion and camera controls.
+
 ### Content and identity
 
 The models include ribs, covers, bolts, laminations, teeth, copper turns, insulation, bearings, shaft/keyway, permanent magnets, a 24-bar cage with shorting rings, brush holders/springs and a split commutator, capacitor branches and closed shading rings. Materials, lighting and reflections improve spatial readability. Phase particles, field vectors and force directions remain explanatory markers.
@@ -143,11 +154,15 @@ BLDC covers six-step commutation, two conducting phases and one floating phase. 
 
 Four comparison pairs provide six scenes each: BLDC/PMSM, synchronous/induction, capacitor-run/shaded-pole, and brushed/brushless. They compare structure, current paths, fields, rotors, load and energy chains. The phase-diagram brightness is not instantaneous PWM gating. Original articles, taxonomy, energy-loss arithmetic, fan similarity laws, FAQs, quizzes and manufacturer references remain available.
 
+### Inspect the machine
+
+The cutaway opens the near side of the stator and windings. The axial view keeps the ring intact. Inspect labeled parts such as the drive board, brushes, squirrel cage and shading ring. Flux paths illustrate direction. Use the arrow keys or drag to rotate, +/− to zoom, and Home to fit. Pause a comparison to inspect its load step and drag either side to synchronize the two cameras. Comparison settings are separate from the main bench. Reduced motion starts with a still frame.
+
 ### Theme and lab navigation
 
 The header button switches between dark and light. First visit follows `prefers-color-scheme`; an explicit choice is stored under the shared `czl-lab-theme` key and mirrored to `meta[name="theme-color"]`. Both palettes are inlined in index.html, so the file stays offline and requests no remote fonts or styles.
 
-`Lab Projects` at the top-left returns to the catalog. The "Lab projects" directory above the footer lists every lab, marks the current page and links back to the catalog. This lab shows a floating “top” button after 600px of scrolling, hidden when the page is short. Relative paths keep Pages subpaths and local file:// previews working. The theme switch also updates grid and axis opacity in the 3D engine; light mode uses a warm paper stage, dark mode keeps graphite. Check labels, grids, focus rings and narrow layouts in both themes.
+`Lab Projects` at the top-left returns to the catalog. The "Lab projects" directory above the footer lists every lab, marks the current page and links back to the catalog. The floating back-to-top button stays clear of the bench controls. Relative paths keep Pages subpaths and local file:// previews working. The theme switch also updates grid and axis opacity in the 3D engine. The stage changes between blue-gray and graphite. Check labels, grids, focus rings and narrow layouts in both themes.
 
 ### Model boundaries
 

@@ -1,0 +1,27 @@
+/* Optional learning progress and checks for the market and water labs. */
+.mod.done .mod-title::after{content:"·";color:var(--cyan);margin-left:4px}
+.side-progress{margin-top:auto;border-top:1px solid var(--line-soft);padding:12px 8px 0}
+.sp-head{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-bottom:6px}
+.sp-head b{font-family:var(--mono);color:var(--muted)}
+.sp-bar{height:3px;background:var(--panel-3);border-radius:3px;overflow:hidden}
+.sp-bar i{display:block;height:100%;width:0;background:var(--cyan);transition:width .4s}
+.sp-note{font-size:9.5px;color:var(--dim);margin-top:8px;line-height:1.45}
+
+/* ---------- quiz ---------- */
+.quiz-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:10px}
+.quiz-q{font-size:13.5px;margin-bottom:10px;color:var(--text)}
+.quiz-opts{display:flex;flex-direction:column;gap:5px}
+.quiz-opt{
+  display:flex;gap:9px;align-items:flex-start;text-align:left;border:1px solid var(--line);
+  background:var(--panel-2);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted);cursor:pointer;transition:.14s
+}
+.quiz-opt:hover{border-color:var(--dim);color:var(--text)}
+.quiz-opt .k{font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.9}
+.quiz-opt.right{border-color:var(--cyan);color:var(--text);background:color-mix(in srgb,var(--cyan) 8%,transparent)}
+.quiz-opt.wrong{border-color:var(--red);color:var(--text);background:color-mix(in srgb,var(--red) 7%,transparent)}
+.quiz-explain{margin-top:10px;font-size:11.5px;color:var(--muted);border-left:2px solid var(--cyan);padding:2px 0 2px 10px;line-height:1.65;display:none}
+.quiz-explain.on{display:block}
+.quiz-explain b{color:var(--text)}
+.quiz-set{display:flex;gap:14px;align-items:center;margin-bottom:14px;font-size:11px;color:var(--dim);flex-wrap:wrap}
+
+@media(max-width:900px){.side-progress{display:none}}

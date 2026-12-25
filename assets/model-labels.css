@@ -1,0 +1,9 @@
+.gl-labels,.gl-labels svg{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;overflow:hidden}
+.gl-labels path{stroke:var(--muted);fill:none;stroke-width:1;stroke-opacity:.78}
+.gl-labels circle{stroke:var(--panel);stroke-width:1.3;fill:var(--cyan)}
+.gl-label{
+  position:absolute;left:0;top:0;white-space:nowrap;padding:4px 8px;
+  border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 6px #132f4610;
+  background:color-mix(in srgb,var(--panel) 92%,transparent);color:var(--text);font:550 12px/1.35 var(--sans);
+}
+@media(max-width:600px){.gl-label{font-size:11px;padding:4px 6px}}

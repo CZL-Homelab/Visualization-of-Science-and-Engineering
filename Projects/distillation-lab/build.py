@@ -5,20 +5,22 @@ USB stick, opened from file:// and still run without a network connection.
 Only Python's standard library is used.
 """
 from pathlib import Path
-import base64
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from shared_experience import embed_experience
+from shared_experience import embed_experience, inline_script
 
 ROOT = Path(__file__).resolve().parent
-REPO = ROOT.parent.parent
 
 SCRIPTS = [
+    "../desalination-lab/vendor/three.min.js",
+    "../../assets/model-geometry.js",
+    "../../assets/model-view.js",
     "src/thermo.js",
     "src/aspen.js",
     "src/ui.js",
     "src/plots.js",
     "src/column.js",
+    "src/internals-3d.js",
     "src/registry.js",
     "src/modules/a-vle.js",
     "src/modules/b-flash.js",
@@ -33,7 +35,7 @@ SCRIPTS = [
     "src/app.js",
 ]
 
-TOKENS = ("<!-- SITE_ICON -->", "<!-- BRAND_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->")
+TOKENS = ("<!-- SITE_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->")
 
 
 def read(path: Path) -> str:
@@ -44,19 +46,10 @@ def read(path: Path) -> str:
 
 def main() -> None:
     html = read(ROOT / "src/page.html")
-    icon = "data:image/svg+xml;base64," + base64.b64encode(
-        (REPO / "assets/icon.svg").read_bytes()
-    ).decode("ascii")
-    html = html.replace(
-        "<!-- SITE_ICON -->", '<link rel="icon" type="image/svg+xml" href="' + icon + '">'
-    ).replace("<!-- BRAND_ICON -->", icon)
     html = html.replace("/* LAB_STYLES */", read(ROOT / "src/lab.css"))
     html = embed_experience(html, "distillation-lab")
 
-    scripts = []
-    for name in SCRIPTS:
-        code = read(ROOT / name).replace("</script", "<\\/script")
-        scripts.append("<script>\n" + code + "\n</script>")
+    scripts = (inline_script(ROOT / name) for name in SCRIPTS)
     html = html.replace("<!-- LAB_SCRIPTS -->", "\n".join(scripts))
 
     leftover = [t for t in TOKENS if t in html]

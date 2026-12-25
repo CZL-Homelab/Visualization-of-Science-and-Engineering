@@ -24,7 +24,7 @@ git switch -c feat/describe-your-change origin/main
 | Motor Lab | `node tests/check-model.cjs` | [AGENTS](Projects/motor-lab/AGENTS.md) · [README](Projects/motor-lab/README.md) |
 | Stock Market Lab | `node tests/check-finance.cjs`；`node tests/check-build.cjs` | [AGENTS](Projects/stock-market-lab/AGENTS.md) · [README](Projects/stock-market-lab/README.md) |
 | Desalination Lab | `node tests/check-physics.cjs`；`node tests/check-scenes.cjs`；`node tests/check-build.cjs` | [AGENTS](Projects/desalination-lab/AGENTS.md) · [README](Projects/desalination-lab/README.md) |
-| Fusion Lab | `node tests/check-physics.cjs`；`node tests/check-build.cjs` | [AGENTS](Projects/fusion-lab/AGENTS.md) · [README](Projects/fusion-lab/README.md) |
+| Fusion Lab | `node tests/check-physics.cjs`、`node tests/check-geometry.cjs`、`node tests/check-build.cjs` | [AGENTS](Projects/fusion-lab/AGENTS.md) · [README](Projects/fusion-lab/README.md) |
 | Distillation Lab | `node tests/check-thermo.cjs`；`node tests/check-build.cjs` | [AGENTS](Projects/distillation-lab/AGENTS.md) · [README](Projects/distillation-lab/README.md) |
 
 共享主题/入场源码位于 `assets/theme.js`、`assets/entry.js` 与 `assets/entry.css`，通过 `scripts/shared_experience.py` 在构建时内嵌。修改公共层需运行 `node scripts/check-theme.cjs` 和两份 JS 的语法检查，重建所有受影响的 Lab，检查目录与所有 Lab 的深浅主题、390px 顶栏、跳过/回放、减少动态效果、离线下载重开；Logo 额外检查 16/24/32px 辨识度。
@@ -35,6 +35,21 @@ git switch -c feat/describe-your-change origin/main
 - UI 变化检查深浅主题、焦点、`aria-pressed`、桌面与 390px 窄屏；3D 还须检查可见性、标签、流向、暂停、手动控制和减少动态效果。提供可复查的截图或录屏，临时截图不进入发布内容。
 - 保持单文件离线交付、科学模型边界和素材许可。新的科学断言提供原厂资料、官方技术文档或论文来源，动画不能冒充工程仿真。
 - 新项目放在 `Projects/<slug>/`，补齐双语 README、AGENTS、构建与检查说明、教学边界和许可。登记项目清单与预览图，更新根文档、所有 Lab 目录及 CI/Pages；额外运行资源必须显式加入打包逻辑。
+
+### 跨实验室检查
+
+共享顶栏位于 `site/lab-header.html`。`assets/lab-shell.*` 管理通用样式、菜单与离线下载，`assets/workbench.css` 供股票、淡化与精馏使用。修改这些输入后，重建所有受影响的单文件页面。请保留精馏的纯讲解模式。
+
+```sh
+for lab in Projects/*/build.py; do python "$lab" || exit 1; done
+for file in assets/*.js site/*.js scripts/*.cjs; do node --check "$file" || exit 1; done
+node scripts/check-theme.cjs
+node scripts/check-knot.cjs
+python scripts/check_site.py
+node scripts/check-browser.cjs
+```
+
+浏览器测试使用 Node.js 22+ 和本机 Chrome 或 Chromium，默认命令为 `google-chrome`，可设置 `CHROME` 指定路径。它采用临时配置和本地管道，在 1366×768 深色与 390×844 浅色下打开 `_site`。目录 CI 和发布构建都会执行它。模型改动还需目视核对遮挡、流向、标注和无 WebGL 时的表现。预览图更新方法见 [site/README.md](site/README.md)。
 
 ## 文档与交接
 
@@ -68,6 +83,10 @@ Contributors without organization write access may use a working branch in the u
 Every lab edits `Projects/<slug>/src/`, build with `python build.py` in that project, and commit generated `index.html` with source. No npm or third-party Python installation is needed. Check all source scripts with `node --check`, including module scripts where present, then run the exact project tests listed in the table above. For shared theme/entrance changes, edit assets/theme.js, entry.js and entry.css (inlined by scripts/shared_experience.py), run `node scripts/check-theme.cjs` plus shared-script syntax checks, rebuild affected labs and check the catalog/all labs in both themes at desktop/390px, skip/replay, reduced motion and reopened offline downloads. Check logo legibility at 16/24/32px. From the repository root run `python scripts/check_site.py` for routes, relative resources and every lab directory, and `git diff --check`. Documentation-only work requires relevant link, path and command checks rather than unrelated model/UI reruns.
 
 Preserve offline packaging, scientific boundaries and attribution. Reference primary sources for new scientific claims. Check UI in both themes at desktop and 390px; check 3D visibility, annotations, flow direction, pause, manual control and reduced motion. Keep review screenshots outside deployment. A new project needs bilingual README/AGENTS, build/test/model/license guidance, registry and preview entries, every lab directory, relevant root documentation and CI/Pages integration. Extend packaging explicitly for additional runtime resources.
+
+### Shared interface checks
+
+Changes to `site/lab-header.html`, `assets/lab-shell.*` or `assets/workbench.css` require rebuilding the affected offline HTML files. Follow the root commands above for syntax, theme, mesh, packaging and browser checks. The Linux site workflow and Pages build run `node scripts/check-browser.cjs` using a temporary profile and private browser pipes. Use Node.js 22+ and local Chrome or Chromium, setting `CHROME` to the executable path if `google-chrome` is unavailable. The tests cover desktop dark mode and phone light mode. Inspect model visibility, labels, flow direction and WebGL fallbacks separately. The [catalog guide](site/README.md) explains preview rendering.
 
 ### Documentation and handoff
 

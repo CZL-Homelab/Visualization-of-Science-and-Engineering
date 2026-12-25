@@ -55,7 +55,7 @@ ok('no build placeholders survive the build', () => {
 ok('shared theme and entrance (assets/theme.js, entry.js) are inlined for this lab', () => {
   const head = html.slice(0, html.indexOf('</head>'));
   ['<!-- THEME_BOOT -->', '<!-- SHARED_EXPERIENCE -->'].forEach((t) => assert.ok(!html.includes(t), 'leftover token: ' + t));
-  assert.ok(/<script data-light="#f4f2ec" data-dark="#101113" data-event="distl:theme">/.test(head), 'theme boot must run in <head> before first paint');
+  assert.ok(/<script data-light="#f4f7f8" data-dark="#10151b" data-event="distl:theme">/.test(head), 'theme boot must run in <head> before first paint');
   assert.ok(head.includes("key = 'czl-lab-theme'") && head.includes('prefers-color-scheme'), 'shared controller missing');
   assert.ok(head.includes('<script data-lab="distillation-lab">'), 'shared entrance missing');
   assert.ok(/id="themeToggle"[^>]*aria-pressed/.test(html), 'theme toggle needs aria-pressed');

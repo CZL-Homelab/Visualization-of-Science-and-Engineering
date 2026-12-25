@@ -1,0 +1,30 @@
+name: Site and browser checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog:
+    name: Catalog and offline browser checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check shared scripts and catalog geometry
+        run: |
+          for script in assets/*.js site/*.js scripts/*.cjs; do node --check "$script"; done
+          node scripts/check-theme.cjs
+          node scripts/check-knot.cjs
+      - name: Check the published pages and offline navigation in Chrome
+        run: |
+          python scripts/check_site.py
+          node scripts/check-browser.cjs

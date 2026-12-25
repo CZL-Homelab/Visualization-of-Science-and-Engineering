@@ -43,8 +43,8 @@
     'varying vec2 vUv; varying vec3 vN; varying vec3 vV;',
     'void main(){',
     '  float f = fract(vUv.x * uDashes - uTime * uSpeed);',
-    '  float dash = smoothstep(0.0, 0.12, f) * smoothstep(0.62, 0.3, f);',
-    '  float ends = mix(1.0, smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.86, vUv.x), uFadeEnds);',
+    '  float dash = smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.3, 0.62, f));',
+    '  float ends = mix(1.0, smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x)), uFadeEnds);',
     '  float facing = 0.55 + 0.45 * abs(dot(normalize(vN), normalize(vV)));',
     '  gl_FragColor = vec4(uColor * (uBase + dash) * uIntensity * ends * facing, 1.0); }'
   ].join('\n');
@@ -144,8 +144,8 @@
     legMesh.geometry.clearGroups(); legMesh.renderOrder = 9;
     this.group.add(legMesh);
     var strikes = new geo.Builder();
-    [so, si].forEach(function (p) { strikes.sweep([[p[0] - 0.13, p[1] - 0.09], [p[0] + 0.13, p[1] - 0.09], [p[0] + 0.13, p[1] + 0.1], [p[0] - 0.13, p[1] + 0.1]], null, 0, TAU, 120); });
-    this.strikeMat = new THREE.MeshBasicMaterial({ color: hdr(0xff8a3c, 3.2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    [so, si].forEach(function (p) { strikes.sweep([[p[0] - 0.072, p[1] - 0.09], [p[0] + 0.072, p[1] - 0.09], [p[0] + 0.072, p[1] + 0.1], [p[0] - 0.072, p[1] + 0.1]], null, 0, TAU, 120); });
+    this.strikeMat = new THREE.MeshBasicMaterial({ color: hdr(0xff912f, 1.48), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     var strikeMesh = new THREE.Mesh(strikes.build(), this.strikeMat);
     strikeMesh.geometry.clearGroups(); strikeMesh.renderOrder = 9;
     this.group.add(strikeMesh);
@@ -331,21 +331,24 @@
     for (k in g) { v[k] += (g[k] - v[k]) * rate; if (Math.abs(g[k] - v[k]) < 0.002) v[k] = g[k]; }
     var px = this.engine.h * this.engine.dpr / (2 * Math.tan(this.engine.camera.fov * DEG / 2));
     var heat = v.heat, i;
+    var detail = this.tokamak.focusIds && this.tokamak.focusIds.length === 1 &&
+      this.tokamak.focusIds[0] === 'divertor';
     for (i = 0; i < this.shells.length; i++) {
       var s = this.shells[i], u = s.mat.uniforms;
       u.uTime.value = time; u.uFlicker.value = v.flicker;
       /* the edge stays pink and cool; heating lights the core up and thins the edge glow */
       var gain = i === 0 ? 1 - 0.3 * heat : i === 1 ? 0.5 + 0.7 * heat : 0.15 + 1.5 * heat;
-      u.uIntensity.value = v.plasma * gain;
+      u.uIntensity.value = v.plasma * gain * (detail ? 0.16 : 0.84);
       s.mesh.visible = u.uIntensity.value > 0.004;
     }
-    this.legMat.opacity = Math.min(1, v.plasma) * (0.25 + 0.5 * v.strike); this.strikeMat.opacity = v.strike * (0.8 + 0.2 * Math.sin(time * 6));
+    this.legMat.opacity = Math.min(1, v.plasma) * (0.04 + 0.14 * v.strike) * (detail ? 0.39 : 1);
+    this.strikeMat.opacity = v.strike * (0.72 + 0.15 * Math.sin(time * 6));
     for (i = 0; i < this.flows.length; i++) this.flows[i].uniforms.uTime.value = time;
     this.fieldMat.uniforms.uIntensity.value = v.field; this.fieldMesh.visible = v.field > 0.004;
     this.polMat.uniforms.uIntensity.value = v.poloidal;
     this.currentMat.uniforms.uIntensity.value = v.current;
     var pu = this.partMat.uniforms;
-    pu.uTime.value = time; pu.uIntensity.value = v.particles; pu.uAlpha.value = v.alphas; pu.uDrift.value = v.drift;
+    pu.uTime.value = time; pu.uIntensity.value = v.particles * (detail ? 0.46 : 1); pu.uAlpha.value = v.alphas; pu.uDrift.value = v.drift;
     pu.uQ.value = this.toroidalOnly ? 1e6 : this.q; pu.uPx.value = px;
     var nu = this.neutronMat.uniforms;
     nu.uTime.value = time; nu.uIntensity.value = v.neutrons; nu.uPx.value = px;

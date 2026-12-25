@@ -86,6 +86,7 @@
     input.min = o.min; input.max = o.max; input.step = o.step == null ? 1 : o.step;
     input.value = o.value;
     input.className = 'num-in';
+    input.setAttribute('aria-label', o.label + (o.unit ? ' (' + o.unit + ')' : ''));
     numWrap.appendChild(input);
     if (o.unit) numWrap.appendChild(el('span', 'u', o.unit));
     top.appendChild(label); top.appendChild(numWrap);
@@ -139,6 +140,7 @@
     var top = el('div', 'ctl-top');
     top.appendChild(el('span', null, o.label));
     var sel = el('select');
+    sel.setAttribute('aria-label', o.label);
     (o.options || []).forEach(function (opt) {
       var item = typeof opt === 'string' ? { value: opt, label: opt } : opt;
       var op = el('option', null, item.label);
@@ -155,6 +157,7 @@
     var wrap = el('div', 'ctl');
     if (o.label) wrap.appendChild(el('div', 'ctl-top', '<span>' + o.label + '</span>'));
     var box = el('div', 'seg');
+    if (o.label) { box.setAttribute('role', 'group'); box.setAttribute('aria-label', o.label); }
     var buttons = [];
     var current = o.value;
     (o.options || []).forEach(function (opt) {
@@ -303,8 +306,16 @@
 
   function spacer(h) { var d = el('div'); d.style.height = (h || 6) + 'px'; return d; }
 
+  // File names and parser messages are user text, including when inserted
+  // into status messages with static emphasis or controls.
+  function escapeText(value) {
+    var span = document.createElement('span');
+    span.textContent = String(value);
+    return span.innerHTML;
+  }
+
   SM.ui = {
-    el: el, clear: clear, fmt: fmt, onChange: onChange,
+    escapeText: escapeText, el: el, clear: clear, fmt: fmt, onChange: onChange,
     section: section, slider: slider, select: select, seg: seg, check: check, number: number,
     metrics: metrics, formula: formula, note: note, warn: warn, ok: ok,
     table: table, button: button, row: row, legend: legend, reset: reset, download: download, spacer: spacer

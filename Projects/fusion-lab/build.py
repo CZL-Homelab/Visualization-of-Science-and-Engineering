@@ -5,16 +5,15 @@ index.html can be opened from file:// with no network connection. Standard
 library only.
 """
 from pathlib import Path
-import base64
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from shared_experience import embed_experience
+from shared_experience import embed_experience, inline_script
 
 ROOT = Path(__file__).resolve().parent
-REPO = ROOT.parent.parent
 
 SCRIPTS = [
     "vendor/three.min.js",
+    "../../assets/model-geometry.js",
     "src/core.js",
     "src/reference.js",
     "src/geometry.js",
@@ -22,13 +21,14 @@ SCRIPTS = [
     "src/tokamak.js",
     "src/effects.js",
     "src/stellarator.js",
+    "src/plant-detail.js",
     "src/plant.js",
     "src/micro.js",
     "src/content.js",
     "src/instruments.js",
     "src/app.js",
 ]
-TOKENS = ("<!-- SITE_ICON -->", "<!-- BRAND_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->")
+TOKENS = ("<!-- SITE_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->")
 
 
 def read(path: Path) -> str:
@@ -39,18 +39,9 @@ def read(path: Path) -> str:
 
 def main() -> None:
     html = read(ROOT / "src/page.html")
-    icon = "data:image/svg+xml;base64," + base64.b64encode(
-        (REPO / "assets/icon.svg").read_bytes()
-    ).decode("ascii")
-    html = html.replace(
-        "<!-- SITE_ICON -->", '<link rel="icon" type="image/svg+xml" href="' + icon + '">'
-    ).replace("<!-- BRAND_ICON -->", icon)
     html = html.replace("/* LAB_STYLES */", read(ROOT / "src/lab.css"))
 
-    scripts = []
-    for name in SCRIPTS:
-        code = read(ROOT / name).replace("</script", "<\\/script")
-        scripts.append("<script>\n" + code + "\n</script>")
+    scripts = (inline_script(ROOT / name) for name in SCRIPTS)
     html = html.replace("<!-- LAB_SCRIPTS -->", "\n".join(scripts))
 
     html = embed_experience(html, 'fusion-lab')

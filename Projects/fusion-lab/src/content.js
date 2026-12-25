@@ -40,7 +40,7 @@
     blanket: { id: 'blanket', text: '包层', at: ['tk', 'blanket', 8.6, 2.2, 39] },
     divertor: { id: 'divertor', text: '偏滤器', at: ['tk', 'divertor', 6.0, -4.05, 38] },
     cryostat: { id: 'cryostat', text: '低温恒温器', at: ['tk', 'cryostat', 14.4, 8.5, 2] },
-    person: { id: 'person', text: '人', sub: '1.8 m', at: ['pl', 'person'], tone: 'warn' }
+    person: { id: 'person', text: '人 · 1.8 m', at: ['pl', 'person'], tone: 'warn' }
   };
 
   var CHAPTERS = [
@@ -150,7 +150,7 @@
 
     /* ================= C · anatomy ================= */
     {
-      id: 'c1', title: 'ITER：把它整个装起来', cap: '高约 30 米、重 23 000 吨，旁边那个黄点是一个人',
+      id: 'c1', title: 'ITER：把它整个装起来', cap: '高约 30 米、重 23 000 吨，黄色人形作比例参照',
       body: ['<b>ITER</b>（国际热核聚变实验堆）建在法国南部卡达拉舍，由中国、欧盟、印度、日本、韩国、俄罗斯、美国七方共同建造，是迄今最大的托卡马克。',
         '从里到外：等离子体 → 包层与偏滤器 → 真空室 → 三套超导磁体 → 低温恒温器。接下来逐层拆开。可以直接<b>点击模型上的零件</b>，或用右侧的滑块把装置炸开。'],
       set: 'machine', layers: ALL, cut: 'onion', fx: GLOW, shot: SHOT.hero, spin: 0.045,
@@ -195,7 +195,7 @@
       id: 'c7', title: '偏滤器：装置的排气管', cap: '54 个钨盒体，承受 10–20 MW/m² 热流',
       body: ['真空室底部一圈是<b>偏滤器</b>。X 点以外的磁力线把从等离子体边缘逃出来的粒子导到这里的靶板上，中和成气体后被下方的低温泵抽走——聚变“灰烬”氦就是这样排出去的。',
         '两条亮线是<b>打击点</b>：全装置热流最集中的地方，每平方米承受的功率堪比火箭喷管。靶板用钨（熔点 3422 °C）做成小块，背后通高速冷却水，整个盒体坏了可以用遥操作小车换掉。'],
-      set: 'machine', layers: CORE, focus: ['divertor'], cut: 'wide', fx: { plasma: 1, heat: 0.5, strike: 1, particles: 0.3 }, shot: { t: [0, -3.2, 4.5], az: 14, pol: 62, d: 19 }, spin: 0.03,
+      set: 'machine', layers: CORE, focus: ['divertor'], cut: 'targets', fx: { plasma: 1, heat: 0.5, strike: 1, particles: 0.3 }, shot: { t: [0, -2.35, 2.25], az: 14, pol: 62, d: 20.5 }, spin: 0.03,
       labels: [L.divertor, { id: 'sp', text: '打击点', at: ['fx', 'strike'], tone: 'warn', side: 'l' }], legend: ['plasma', 'strike'], panel: { type: 'anatomy', part: 'divertor' }
     },
     {
@@ -272,7 +272,7 @@
       id: 'e3', title: '偏滤器：最烫的地方', cap: '稳态 10 MW/m²——接近太阳表面热流的六分之一',
       body: ['α 粒子交给等离子体的那 100 MW，加上外部加热的 50 MW，最终都要从等离子体边缘漏出来。其中相当一部分顺着开放磁力线流向偏滤器。',
         '这股热流落在靶板上只有几厘米宽的两条带上，不加控制的话会远超任何材料的承受极限。办法是往偏滤器里喷氮或氖，让等离子体在碰到靶板前先把大部分能量<b>辐射</b>成向四面八方的光——这叫“脱靶”运行。'],
-      set: 'machine', layers: CORE, focus: ['divertor'], cut: 'wide', fx: { plasma: 1, heat: 0.9, strike: 1, particles: 0.5, alphas: 1 }, shot: { t: [0, -3.2, 4.5], az: -12, pol: 60, d: 18 }, spin: 0.03,
+      set: 'machine', layers: CORE, focus: ['divertor'], cut: 'targets', fx: { plasma: 1, heat: 0.9, strike: 1, particles: 0.5, alphas: 1 }, shot: { t: [0, -2.35, 2.25], az: -12, pol: 60, d: 20 }, spin: 0.03,
       labels: [{ id: 'sp', text: '打击点', sub: '设计热流 10 MW/m²', at: ['fx', 'strike'], tone: 'warn', side: 'l' }, L.divertor], legend: ['plasma', 'strike'], panel: { type: 'heatFlux' }
     },
     {
@@ -356,7 +356,7 @@
       set: 'machine', layers: CORE, cut: 'onion', fx: BURN, plant: { power: 1 }, shot: SHOT.power, spin: 0.015,
       labels: [{ id: 'sg', text: '蒸汽发生器', at: ['pl', 'sg'], tone: 'heat', side: 'l' }, { id: 'tb', text: '汽轮机', at: ['pl', 'turbine'], tone: 'steam' }, { id: 'gen', text: '发电机', at: ['pl', 'generator'], tone: 'power' },
         { id: 'ct', text: '冷却塔', at: ['pl', 'tower'], tone: 'steam' }, { id: 'grid', text: '电网', at: ['pl', 'grid'], tone: 'power' }, { id: 'rc', text: '厂用电回送', at: ['pl', 'recirc'], tone: 'power', side: 'l' }],
-      legend: ['hot', 'cold', 'steam', 'power'], panel: { type: 'plantLegend' }
+      legend: ['hot', 'cold', 'steam', 'feed', 'cooling', 'power'], panel: { type: 'plantLegend' }
     },
     {
       id: 'g3', title: '从聚变功率到净电功率', cap: '2 GW 聚变功率，上网的大约只有 500 MW',

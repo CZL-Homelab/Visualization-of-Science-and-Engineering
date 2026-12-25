@@ -26,9 +26,9 @@ jobs:
       - name: Verify shared theme and entrance scripts
         working-directory: .
         run: |
-          node --check assets/theme.js
-          node --check assets/entry.js
+          for script in assets/*.js site/*.js scripts/*.cjs; do node --check "$script"; done
           node scripts/check-theme.cjs
+          node scripts/check-knot.cjs
       - name: Build and verify Motor Lab
         working-directory: Projects/motor-lab
         run: |
@@ -56,6 +56,7 @@ jobs:
           python build.py
           for script in src/*.js; do node --check "$script"; done
           node tests/check-physics.cjs
+          node tests/check-geometry.cjs
           node tests/check-build.cjs
       - name: Build and verify Distillation Lab
         working-directory: Projects/distillation-lab
@@ -67,6 +68,8 @@ jobs:
       - name: Prepare static pages
         run: |
           python scripts/check_site.py
+          git diff --exit-code -- Projects/*/index.html
+          node scripts/check-browser.cjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

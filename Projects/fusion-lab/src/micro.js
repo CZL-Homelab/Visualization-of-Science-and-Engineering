@@ -48,7 +48,7 @@
     this.group = new THREE.Group(); this.group.name = 'micro'; this.group.visible = false;
     this.play = 'fuse'; this.outcome = 'fuse'; this.fuseChance = 1;
     this.t = 0; this.cycle = 0; this.phase = '';
-    this.duration = 8;
+    this.duration = 6.6;
 
     var geom = new THREE.SphereGeometry(0.5, 32, 20);
     this.matP = new THREE.MeshStandardMaterial({ color: 0xff5b4a, roughness: 0.28, metalness: 0.15, emissive: 0x4a0d06 });
@@ -69,7 +69,7 @@
     this.flash = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshBasicMaterial({ color: fx.hdr(0xfff1d0, 1.2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.group.add(this.flash);
     this.rings = [0, 1].map(function () {
-      var r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 8, 80), new THREE.MeshBasicMaterial({ color: fx.hdr(0xffc27a, 2.5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      var r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 8, 96), new THREE.MeshBasicMaterial({ color: fx.hdr(0xffc27a, 1.4), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
       self.group.add(r); return r;
     });
     /* streaks behind the products: length shows speed */
@@ -124,7 +124,7 @@
   };
   /* where every cluster centre is at time t (seconds into the cycle) */
   Micro.prototype._solve = function (t) {
-    var P = this.spec, c = this.centers, far = 11.5, meet = 2.9;
+    var P = this.spec, c = this.centers, far = 8.8, meet = 2.9;
     var approach = Math.min(1, t / meet), e = 1 - Math.pow(1 - approach, 2.2);     // decelerating: repulsion
     if (P.a.fast) e = approach;
     var gapEnd = this.outcome === 'fuse' ? 0.0 : 2.3;
@@ -134,7 +134,7 @@
     var after = Math.max(0, t - meet);
     if (this.outcome === 'scatter') {
       /* turn-around: fly back out on deflected paths */
-      var k = after * after * 1.5 + after * 0.6;
+      var k = 7.3 * (1 - Math.exp(-0.92 * after * after));
       c[0].set(ax - k * 0.92, k * 0.42, k * 0.1); c[1].set(bx + k * 0.92, -k * 0.42, -k * 0.1);
       return { stage: after > 0 ? 'bounce' : 'approach', after: after, e: e };
     }
@@ -143,14 +143,18 @@
     if (after < hold) { c[0].set(0, 0, 0); c[1].set(0, 0, 0); return { stage: 'compound', after: after, e: 1 }; }
     var fly = after - hold;
     for (var i = 0; i < 2; i++) {
-      var o = P.out[i], d = (0.9 + fly * 2.1) * o.speed * Math.min(1, fly * 3 + 0.2);
-      c[2 + i].set(o.dir[0], o.dir[1], o.dir[2]).normalize().multiplyScalar(d * fly * 1.6 + 0.3);
+      // Shared slow-motion time scale: keep the ratio of illustrated speeds
+      // without sending the faster product off screen during the explanation.
+      var o = P.out[i], scale = this.play === 'breed' ? 4.5 : 2.2;
+      var d = scale * (1 - Math.exp(-2.5 * fly)) * o.speed;
+      c[2 + i].set(o.dir[0], o.dir[1], o.dir[2]).normalize().multiplyScalar(d + 0.08);
     }
     return { stage: 'products', after: fly, e: 1 };
   };
   Micro.prototype.labels = function () {
     var P = this.spec, c = this.centers, self = this, st = this.phase;
     var up = function (v, h) { return function () { return self.group.visible ? new THREE.Vector3(v.x, v.y + h, v.z) : null; }; };
+    if (st === 'compound') return [{id: 'merge', text: '短暂的复合核', at: up(c[0], 1.65), tone: 'warn'}];
     if (st === 'products') return P.out.map(function (o, i) { return { id: 'mo' + i, text: o.name, sub: o.sub, at: up(c[2 + i], i === 0 ? 1.5 : 1.0), tone: o.tone }; });
     var list = [{ id: 'ma', text: P.a.name, sub: P.a.sub, at: up(c[0], 1.3), tone: P.a.charge ? 'd' : 'n', side: 'l' }, { id: 'mb', text: P.b.name, sub: P.b.sub, at: up(c[1], P.b.n.length > 3 ? 1.7 : 1.4), tone: 't' }];
     if (st === 'bounce') list.push({ id: 'mx', text: '库仑斥力把它们推开', sub: '动能不够，隧穿概率太小', at: function () { return self.group.visible ? new THREE.Vector3(0, -1.6, 0) : null; }, tone: 'warn' });
@@ -178,7 +182,7 @@
         for (var k = 0; k < 2; k++) { var idx = P.out[k].pick.indexOf(i); if (idx >= 0) place(nu, c[2 + k], LAYOUT[P.out[k].pick.length], idx, k * 1.3); }
       }
       nu.mesh.position.lerp(nu.pos, s.stage === 'compound' ? 0.35 : 0.5);
-      if (s.stage === 'approach' && this.t < 0.05) nu.mesh.position.copy(nu.pos);
+      if (!dt || (s.stage === 'approach' && this.t < 0.05)) nu.mesh.position.copy(nu.pos);
     }
     /* Coulomb atmospheres brighten as the two charges close in */
     var gap = c[0].distanceTo(c[1]), close = Math.max(0, 1 - gap / 9);
@@ -196,7 +200,7 @@
     for (i = 0; i < 2; i++) {
       var ring = this.rings[i], rt = s.stage === 'products' ? s.after - i * 0.22 : -1;
       ring.visible = rt > 0 && rt < 2.4;
-      if (ring.visible) { ring.scale.setScalar(0.6 + rt * 5.5); ring.material.opacity = Math.max(0, 0.8 - rt / 2.4); ring.lookAt(this.engine.camera.position); }
+      if (ring.visible) { ring.scale.setScalar(0.6 + rt * 5.5); ring.material.opacity = Math.max(0, 0.56 - rt / 2.6); ring.lookAt(this.engine.camera.position); }
       var trail = this.trails[i];
       trail.visible = s.stage === 'products';
       if (trail.visible) {

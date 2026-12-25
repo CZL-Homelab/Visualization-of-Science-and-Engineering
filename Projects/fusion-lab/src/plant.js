@@ -13,7 +13,7 @@
   var geo = FL.geo, fx = FL.fx;
   var FLOOR = -11.6;
   var COLORS = {
-    d: 0x58d8ff, t: 0xffa64a, dt: 0xc78bff, he: 0xc9e265, hot: 0xff6a3d, cold: 0x4f8dff,
+    d: 0x58d8ff, t: 0xffa64a, dt: 0xc78bff, he: 0xc9e265, hot: 0xff6a3d, cold: 0x4f8dff, feed: 0x57c9ff, cooling: 0x50e2c4,
     steam: 0xe8f0ff, power: 0xffe45c, li: 0x9be8c0
   };
 
@@ -31,16 +31,16 @@
 
     /* ----- floor ----- */
     var floorMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
+      extensions: { derivatives: true }, transparent: true, depthWrite: false,
       uniforms: { uInk: { value: new THREE.Color(0x7f93b8) }, uBase: { value: new THREE.Color(0x0b0e14) }, uOpacity: { value: 1 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: [
         'uniform vec3 uInk; uniform vec3 uBase; uniform float uOpacity; varying vec3 vP;',
         'float grid(vec2 p, float s){ vec2 g = abs(fract(p / s - 0.5) - 0.5) / fwidth(p / s); return 1.0 - min(min(g.x, g.y), 1.0); }',
-        'void main(){ float r = length(vP.xy); float fade = smoothstep(120.0, 20.0, r);',
-        '  float g = grid(vP.xy, 5.0) * 0.16 + grid(vP.xy, 25.0) * 0.22;',
+        'void main(){ float r = length(vP.xy); float fade = (1.0 - smoothstep(20.0, 120.0, r));',
+        '  float g = grid(vP.xy, 5.0) * 0.039 + grid(vP.xy, 25.0) * 0.085;',
         '  vec3 c = uBase + uInk * g * fade;',
-        '  gl_FragColor = vec4(c, uOpacity * smoothstep(125.0, 60.0, r)); }'
+        '  gl_FragColor = vec4(c, uOpacity * (1.0 - smoothstep(60.0, 125.0, r))); }'
       ].join('\n')
     });
     this.floor = new THREE.Mesh(new THREE.CircleGeometry(125, 96), floorMat);
@@ -48,16 +48,8 @@
     this.group.add(this.floor);
     this.floorMat = floorMat;
 
-    /* a person for scale, on the floor in front of the cutaway */
-    var person = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.6, metalness: 0.1, emissive: 0x5a4208 });
-    var body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 1.0, 4, 10), skin); body.position.y = 0.74;
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), skin); head.position.y = 1.63;
-    person.add(body, head); person.position.set(4.5, FLOOR, 17.5);
-    this.group.add(person); this.person = person;
-    this.anchors.person = V(4.5, FLOOR + 2.1, 17.5);
-
     /* ----- shared part factories ----- */
-    var steel = function (color, rough) { return new THREE.MeshStandardMaterial({ color: color, roughness: rough == null ? 0.42 : rough, metalness: 0.85 }); };
+    var steel = function (color, rough) { return new THREE.MeshStandardMaterial({ color: color, roughness: rough == null ? 0.42 : rough, metalness: 0.52 }); };
     var trim = function (mesh, color) {
       var e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), new THREE.LineBasicMaterial({ color: fx.hdr(color, 1.5), transparent: true, opacity: 0.55 }));
       mesh.add(e); return mesh;
@@ -84,24 +76,24 @@
       self.sets[set].add(m); return m;
     }
     function pad(set, x, z, w, d, color) {
-      var m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, d), new THREE.MeshStandardMaterial({ color: 0x161b24, roughness: 0.85, metalness: 0.2 }));
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, d), new THREE.MeshStandardMaterial({ color: 0x1c2834, roughness: 0.88, metalness: 0.2 }));
       m.position.set(x, FLOOR + 0.09, z); trim(m, color);
       self.sets[set].add(m); return m;
     }
-    /* a pipe = dark carrier tube + additive flow dashes */
-    var carrier = new THREE.MeshStandardMaterial({ color: 0x3a4250, roughness: 0.5, metalness: 0.8 });
+    /* A pipe has an opaque carrier and a separate luminous flow. */
+    var carrier = new THREE.MeshStandardMaterial({ color: 0x374558, roughness: 0.48, metalness: 0.43 });
     function pipe(set, pts, kind, opts) {
       opts = opts || {};
-      var path = geo.roundedPath(pts, opts.fillet == null ? 1.4 : opts.fillet), r = opts.r || 0.22;
+      var path = geo.roundedPath(pts, opts.fillet == null ? 1.4 : opts.fillet), r = (opts.r || 0.22) * 1.13;
       var len = 0;
       for (var i = 1; i < path.length; i++) len += path[i].distanceTo(path[i - 1]);
       var base = new THREE.Mesh(geo.tube(path, r, 8, false), carrier);
-      var mat = fx.flowMaterial(fx.hdr(COLORS[kind], opts.gain || 1.7), { dashes: Math.max(2, len / (opts.dash || 2.6)), speed: (opts.speed || 4.2) / Math.max(1, len) * (len / (opts.dash || 2.6)), base: 0.16, intensity: 0 });
+      var mat = fx.flowMaterial(fx.hdr(COLORS[kind], opts.gain || 1.12), { dashes: Math.max(2, len / (opts.dash || 2.6)), speed: (opts.speed || 4.2) / Math.max(1, len) * (len / (opts.dash || 2.6)), base: 0.32, intensity: 0 });
       var flow = new THREE.Mesh(geo.tube(path, r * 1.22, 8, false), mat);
       flow.renderOrder = 6;
       self.sets[set].add(base, flow);
       self.flows.push(mat); self.pipeGroups[set].push(mat);
-      return { base: base, flow: flow, mat: mat, mid: path[Math.floor(path.length / 2)].clone() };
+      return { base: base, flow: flow, mat: mat, kind: kind, path: path, radius: r, mid: path[Math.floor(path.length / 2)].clone() };
     }
 
     /* ================= tritium plant (−X side) ================= */
@@ -155,7 +147,7 @@
 
     /* ================= power conversion (+X side) ================= */
     var P = 'power';
-    pad(P, 37, 2, 46, 52, COLORS.hot);
+    pad(P, 40.5, 2, 53, 52, COLORS.hot);
     /* steam generators */
     [-7, 7].forEach(function (z) { cyl(P, 2.1, 11, 24, z, 0x8793a6, COLORS.hot, { dome: true, bandY: 3 }); });
     this.anchors.sg = V(24, FLOOR + 15.2, -7);
@@ -165,7 +157,7 @@
     this.anchors.condenser = V(44.6, FLOOR + 2.2, -6);
     cyl(P, 1.7, 5, 40, -11, 0x9aa6b8, COLORS.steam, { axis: 'z', y: deckY + 0.6 });
     cyl(P, 2.7, 6, 40, -4.5, 0xa9b6c9, COLORS.steam, { axis: 'z', y: deckY + 1.0 });
-    cyl(P, 2.7, 6, 40, 2.5, 0xa9b6c9, COLORS.steam, { axis: 'z', y: deckY + 1.0 });
+    // The open low-pressure casing and rotor are built in plant-detail.js.
     cyl(P, 2.0, 6.5, 40, 10.5, 0x4f7fb0, COLORS.power, { axis: 'z', y: deckY + 0.7 });
     this.anchors.turbine = V(40, deckY + 5.6, -3);
     this.anchors.generator = V(40, deckY + 4.6, 10.5);
@@ -177,19 +169,19 @@
     });
     /* cooling tower */
     var towerPts = [];
-    for (var ti = 0; ti <= 20; ti++) { var u = ti / 20; towerPts.push(new THREE.Vector2(4.6 + 4.2 * Math.pow(1 - u * 1.25, 2), u * 21)); }
-    var tower = new THREE.Mesh(new THREE.LatheGeometry(towerPts, 40), new THREE.MeshStandardMaterial({ color: 0xb9c2cc, roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide }));
+    for (var ti = 0; ti <= 20; ti++) { var u = ti / 20; towerPts.push(new THREE.Vector2(4.6 + 4.2 * Math.pow(1 - u * 1.25, 2), 2.35 + u * 18.65)); }
+    var tower = new THREE.Mesh(new THREE.LatheGeometry(towerPts, 40), new THREE.MeshStandardMaterial({ color: 0x899aaa, roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide }));
     tower.position.set(57, FLOOR, -12); this.sets.power.add(tower);
     this.anchors.tower = V(57, FLOOR + 24, -12);
     /* vapour: soft points rising out of the tower */
-    var VN = 70, vp = new Float32Array(VN * 3), vs = new Float32Array(VN);
+    var VN = 52, vp = new Float32Array(VN * 3), vs = new Float32Array(VN);
     for (var vi = 0; vi < VN; vi++) { vp.set([57 + (Math.random() - 0.5) * 6, FLOOR + 21, -12 + (Math.random() - 0.5) * 6], vi * 3); vs[vi] = Math.random(); }
     var vg = new THREE.BufferGeometry();
     vg.setAttribute('position', new THREE.BufferAttribute(vp, 3)); vg.setAttribute('aSeed', new THREE.BufferAttribute(vs, 1));
     this.vapourMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 }, uPx: { value: 600 }, uIntensity: { value: 0 } },
-      vertexShader: 'attribute float aSeed; uniform float uTime; uniform float uPx; varying float vA; void main(){ float p = fract(uTime * 0.06 + aSeed); vec3 q = position + vec3(sin(aSeed * 40.0 + p * 3.0) * 2.0 * p + p * 5.0, p * 16.0, cos(aSeed * 31.0) * 2.0 * p); vA = smoothstep(0.0, 0.15, p) * (1.0 - p); vec4 mv = modelViewMatrix * vec4(q, 1.0); gl_PointSize = (3.0 + 7.0 * p) * uPx / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform float uIntensity; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.75, 0.8, 0.88), smoothstep(0.5, 0.0, d) * vA * 0.16 * uIntensity); }'
+      vertexShader: 'attribute float aSeed; uniform float uTime; uniform float uPx; varying float vA; void main(){ float p = fract(uTime * 0.06 + aSeed); vec3 q = position + vec3(sin(aSeed * 40.0 + p * 3.0) * 2.0 * p + p * 5.0, p * 10.0, cos(aSeed * 31.0) * 2.0 * p); vA = smoothstep(0.0, 0.15, p) * (1.0 - p); vec4 mv = modelViewMatrix * vec4(q, 1.0); gl_PointSize = (3.0 + 7.0 * p) * uPx / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uIntensity; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.75, 0.8, 0.88), (1.0 - smoothstep(0.0, 0.5, d)) * vA * 0.13 * uIntensity); }'
     });
     var vapour = new THREE.Points(vg, this.vapourMat); vapour.frustumCulled = false; vapour.renderOrder = 7;
     this.sets.power.add(vapour);
@@ -208,8 +200,8 @@
       var m = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), pylonMat);
       m.position.set(x, FLOOR, z); m.rotation.y = -0.62; self.sets.power.add(m);
     };
-    pylon(52, 30, 15); pylon(72, 44, 15);
-    this.anchors.grid = V(62, FLOOR + 16, 37);
+    pylon(50, 27, 15); pylon(64, 34, 15);
+    this.anchors.grid = V(64, FLOOR + 14, 34);
     this.anchors.recirc = V(22, FLOOR + 3.6, 22);
 
     var hotY = 2.6, coldY = -2.2, sgTop = FLOOR + 9.5, sgLow = FLOOR + 2.4;
@@ -219,14 +211,16 @@
     this.pipes.coldB = pipe(P, [V(21.9, sgLow, 7), V(16, sgLow, 7), V(16, coldY, 4.6), V(12.6, coldY, 4.6)], 'cold', { r: 0.3 });
     this.pipes.steamA = pipe(P, [V(24, FLOOR + 13.2, -7), V(24, FLOOR + 15.4, -7), V(40, FLOOR + 15.4, -11), V(40, deckY + 2.4, -11)], 'steam', { r: 0.26, speed: 6 });
     this.pipes.steamB = pipe(P, [V(24, FLOOR + 13.2, 7), V(24, FLOOR + 16.6, 7), V(37, FLOOR + 16.6, -11), V(39.4, deckY + 2.4, -11.6)], 'steam', { r: 0.26, speed: 6 });
-    this.pipes.feed = pipe(P, [V(36, FLOOR + 1.4, 0), V(30, FLOOR + 1.4, 0), V(30, FLOOR + 1.4, -7), V(26.2, FLOOR + 1.4, -7)], 'cold', { r: 0.22 });
-    this.pipes.feedB = pipe(P, [V(30, FLOOR + 1.4, 0), V(30, FLOOR + 1.4, 7), V(26.2, FLOOR + 1.4, 7)], 'cold', { r: 0.22 });
-    this.pipes.towerOut = pipe(P, [V(44.5, FLOOR + 2.2, -8), V(50, FLOOR + 2.2, -8), V(50, FLOOR + 2.2, -12), V(52.6, FLOOR + 2.2, -12)], 'hot', { r: 0.26, gain: 0.9 });
-    this.pipes.towerBack = pipe(P, [V(52.8, FLOOR + 0.9, -14.5), V(47, FLOOR + 0.9, -14.5), V(47, FLOOR + 0.9, -3), V(44.5, FLOOR + 0.9, -3)], 'cold', { r: 0.26 });
+    this.pipes.feed = pipe(P, [V(36, FLOOR + 1.4, 0), V(30, FLOOR + 1.4, 0), V(30, FLOOR + 1.4, -7), V(26.2, FLOOR + 1.4, -7)], 'feed', { r: 0.22 });
+    this.pipes.feedB = pipe(P, [V(30, FLOOR + 1.4, 0), V(30, FLOOR + 1.4, 7), V(26.2, FLOOR + 1.4, 7)], 'feed', { r: 0.22 });
+    this.pipes.extraction = pipe(P, [V(42.6, deckY + 0.65, -4), V(44, deckY + 0.65, -4), V(44, FLOOR + 3.2, -4)], 'steam', { r: 0.36, fillet: 0.5 });
+    this.pipes.towerOut = pipe(P, [V(44.5, FLOOR + 2.2, -8), V(50, FLOOR + 2.2, -8), V(50, FLOOR + 2.2, -12), V(52.6, FLOOR + 2.2, -12)], 'cooling', { r: 0.26, gain: 0.9 });
+    this.pipes.towerBack = pipe(P, [V(52.8, FLOOR + 0.9, -14.5), V(47, FLOOR + 0.9, -14.5), V(47, FLOOR + 0.9, -3), V(44.5, FLOOR + 0.9, -3)], 'cooling', { r: 0.26 });
     this.pipes.bus = pipe(P, [V(40, deckY + 0.7, 13.8), V(40, deckY + 0.7, 16.5), V(40, FLOOR + 4.6, 18.2)], 'power', { r: 0.12, fillet: 0.6, speed: 8 });
-    this.pipes.gridLine = pipe(P, [V(40, FLOOR + 5.4, 21), V(46, FLOOR + 13.6, 26), V(52, FLOOR + 13.6, 30), V(72, FLOOR + 13.6, 44), V(96, FLOOR + 13.6, 61)], 'power', { r: 0.1, fillet: 0.4, speed: 9, dash: 3.4 });
+    this.pipes.gridLine = pipe(P, [V(40, FLOOR + 5.4, 21), V(46, FLOOR + 13.6, 26), V(50, FLOOR + 13.6, 27), V(57, FLOOR + 12.55, 30.5), V(64, FLOOR + 13.6, 34)], 'power', { r: 0.1, fillet: 0.4, speed: 9, dash: 3.4 });
     this.pipes.recirc = pipe(P, [V(38, FLOOR + 1.0, 20), V(22, FLOOR + 1.0, 22), V(14, FLOOR + 1.0, 17), V(11.5, -3, 12.5)], 'power', { r: 0.1, fillet: 1.2, speed: 6, gain: 1.1 });
 
+    FL.detailPlant(this, FLOOR);
     this.sets.cycle.scale.y = 0.001; this.sets.power.scale.y = 0.001;
     this.sets.cycle.position.y = 0; this.sets.power.position.y = 0;
   }
@@ -254,8 +248,10 @@
       var p = this.pipes[name], set = p.flow.parent === this.sets.cycle ? 'cycle' : 'power';
       var on = !this.emph || this.emph.indexOf(name) >= 0;
       var u = p.mat.uniforms;
+      p.arrow.visible = on;
+      p.base.visible = !this.emph || on;
       u.uTime.value = time;
-      u.uIntensity.value += ((on ? 1 : 0.12) * this.level[set] - u.uIntensity.value) * Math.min(1, raw * 4);
+      u.uIntensity.value += ((on ? 1 : 0.055) * this.level[set] - u.uIntensity.value) * Math.min(1, raw * 4);
     }
     for (var i = 0; i < this.spin.length; i++) this.spin[i].rotation.y += dt * 5.5 * this.level.power;
     var vu = this.vapourMat.uniforms;

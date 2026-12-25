@@ -12,34 +12,14 @@
     var panel = ctx.panel;
 
     /* ---------------- osmosis cell diagram ---------------- */
-    var wrap = ui.el('div');
-    wrap.style.cssText = 'display:flex;flex-direction:column;gap:12px;flex:1;min-height:0';
+    var wrap = ui.el('div', 'model-stack');
     var tabRow = ui.el('div', 'viewtabs');
-    var btn2d = ui.el('button'); btn2d.type = 'button'; btn2d.className = 'on'; btn2d.textContent = '2D 剖面';
-    var btn3d = ui.el('button'); btn3d.type = 'button'; btn3d.textContent = '3D 渗透装置';
-    tabRow.appendChild(btn2d); tabRow.appendChild(btn3d);
     var cellHost = ui.el('div', 'chart');
     cellHost.style.cssText = 'flex:1;min-height:220px';
     var gaugeHost = ui.el('div', 'chart');
     gaugeHost.style.cssText = 'flex:0 0 90px;height:90px;min-height:90px';
     var glHost = ui.el('div', 'chart');
-    glHost.style.cssText = 'flex:1;min-height:220px;display:none';
-    var gl3d = null;
-    function setMode(three) {
-      cellHost.style.display = three ? 'none' : '';
-      gaugeHost.style.display = three ? 'none' : '';
-      glHost.style.display = three ? '' : 'none';
-      if (three && !gl3d) gl3d = DL.gl.osmosis(glHost, function () {
-        var c = sim.osmosisCell(st.tds, st.temp, st.head);
-        return { tds: st.tds, head: st.head, pi: c.pi, appliedBar: c.appliedBar, direction: c.direction, flux: Math.min(1, Math.abs(c.appliedBar - c.pi) / Math.max(1, c.pi)) };
-      });
-      btn2d.className = three ? '' : 'on';
-      btn3d.className = three ? 'on' : '';
-      btn2d.setAttribute('aria-pressed', String(!three));
-      btn3d.setAttribute('aria-pressed', String(three));
-    }
-    btn2d.addEventListener('click', function () { setMode(false); });
-    btn3d.addEventListener('click', function () { setMode(true); });
+    var gl3d;
     wrap.appendChild(tabRow);
     wrap.appendChild(cellHost); wrap.appendChild(gaugeHost); wrap.appendChild(glHost);
     var note = ui.el('p', 'stage-note');
@@ -161,9 +141,16 @@
         : cell.direction === 'out'
           ? '外加压力超过了 π：水被从浓水侧挤出来——反渗透产水。压力每高一档，产水通量高一档（模块 C）。'
           : '刚好平衡：净通量为零。这是渗透压的定义时刻。';
+      if (gl3d) gl3d.update();
     }
     sync();
-    setMode(true);
+    gl3d = window.CZLModel.switcher(tabRow, glHost, [cellHost, gaugeHost],
+      ['2D 剖面', '3D 渗透装置'], function (host) {
+        return DL.gl.osmosis(host, function () {
+          var c = sim.osmosisCell(st.tds, st.temp, st.head);
+          return { tds: st.tds, head: st.head, pi: c.pi, appliedBar: c.appliedBar, direction: c.direction, flux: Math.min(1, Math.abs(c.appliedBar - c.pi) / Math.max(1, c.pi)) };
+        });
+      }, [gCell]);
 
     return {
       apply: function (p) {
