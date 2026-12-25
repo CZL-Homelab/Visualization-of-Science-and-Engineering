@@ -2,7 +2,19 @@
 
 **2026-12-25 · Asia/Shanghai**　[变更记录 / Changelog](../CHANGELOG.md) · [协作约定 / Instructions](../AGENTS.md) · [构建与发布 / Contributing](../CONTRIBUTING.md)
 
-## 版本与发布 / Revision and release
+## 首页三维橱窗 / Catalog showcase
+
+- `feat/catalog-showcase` 从组织 `main` 的 `0aca12d` 分出，实现提交 `31925bb`。按用户要求保留首件环面结和展柜风格，之后每个实验室提供一件可旋转的三维展品，二维项目也选用代表性内容。默认每 5.5 秒横向切换。
+- `site/projects.json` 提供顺序、双语展名和目标实验。`scripts/build_site.py` 将 `site/exhibits/<slug>.js` 内嵌到首页。保持 `knot` 为保留标识，新增项目参照[目录维护指南](../site/README.md)。股票橱窗直达 K 线模块 B，目录的五档深度链接仍指向模块 D。
+- `site/showcase.js` 处理轮播、触控与键盘。`site/knot.js` 共用一个 WebGL 视口，`site/exhibit-mesh.js` 提供几何和 Canvas 后备绘制。手动选择与旋转后暂停，点击播放继续。减少动态效果时默认暂停且无位移。
+- 本地已通过脚本语法、五个实验室重建及全部模型和封装检查、主题、站点、几何和 Chrome 测试。重建的五份实验室 HTML 与提交版本一致。另测 1366 和 390 像素视口下的完整轮播、手机滚动与旋转、五条直达路径、WebGL 丢失和恢复。在临时清单加入三个测试项目，验证九件展品的选中位置随窗口变化保持可见。检查使用 Chrome 软件渲染及模拟视口，未覆盖实体手机或全部显卡。
+- **提交前状态**。本次授权沿用自动检查、复核、PR、合并与 Pages 发布流程。截至本记录，功能已在本地提交，等待远端 CI、合并和正式站点核验。后续核对 [Pages 工作流](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/workflows/pages.yml) 与[正式站点](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/)。下方仅为上次发布的历史记录。
+
+The `feat/catalog-showcase` branch starts at `0aca12d`. Commit `31925bb` retains the knot first and adds a rotatable miniature per project, including a 3D interpretation for 2D labs. The carousel slides every 5.5 seconds. Manual use pauses it and reduced motion starts paused without sliding. The registry supplies titles, order and links. The builder embeds the matching exhibit for each slug. The stock exhibit opens module B while the project card still points to D. Follow the [catalog guide](../site/README.md) when adding projects.
+
+Local checks covered syntax, all five builds and lab tests, unchanged lab HTML, themes, routing, geometry and Chrome. Additional checks covered complete cycles at 1366 and 390 px, touch scrolling, rotation, all five destinations, WebGL loss and recovery and a temporary nine-exhibit registry. Chrome used software rendering and emulated screens. Physical mobile devices and other GPU configurations remain untested. This snapshot records a local implementation pending the authorized review, PR checks, merge and Pages verification. The results below apply to the previous release only.
+
+## 上次发布 / Previous release
 
 - 正式上游为 [CZL-Homelab/Visualization-of-Science-and-Engineering](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering)。`feat/lab-visuals-and-3d` 从 `main` 的 `c6009c1` 分出。上一次功能交付见 [PR #10](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/10) 和 [Pages 工作流修复后的部署](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/runs/46915679983)。
 - 用户授权检查、自动审核、PR、合并和发布到组织 GitHub Pages。只使用组织仓库，不改组织权限、保护规则或个人仓库。
@@ -14,32 +26,9 @@ The user authorized checks, automated review, a PR, merge and deployment to orga
 
 As of 04:43 UTC on 2026-12-25, all three CodeQL analyses of the merge commit reported zero findings. GitHub marked each of the 45 original main-branch alerts as fixed, with no dismissals. The first PR scan counted 50 alerts separately, all fixed. The six directory URLs, their explicit `index.html` pages and 24 assets returned HTTP 200 and matched the local build byte for byte. Live Chrome checks covered search, themes, direct navigation, lab controls and return links at both viewport sizes above. Each live lab was then downloaded and reopened twice while offline.
 
-## 实现 / Changes
-
-| 提交 / Commit | 交接要点 / Notes |
-| --- | --- |
-| `7b5a929` | 公共顶栏、主题和实验台。淡化 B/C/G 与精馏 H 共用三维控制、标注与二维回退。压力不足时 RO 停止产水。 / Shared shell, model controls and fallback. RO outlets reflect pressure limits. |
-| `7b55afa` | 六类电机剖切、轴向取景、部件隔离、同步镜头。 / Six motor cutaways, axial framing, isolation and paired cameras. |
-| `35e0bc9` | 聚变偏滤器、人物比例、微观步骤、概念电站管路。 / Fusion divertor, scale figure, reaction stills and conceptual power loops. |
-| `af1224c` | 股票五档深度与价格手柄、键盘操作、导入来源。 / Order book depth, OHLC handles, keyboard controls and import labels. |
-| `853c470` | 首页环面结、检索、深链、实景预览、浏览器验证。 / Torus knots, search, direct routes, rendered previews and browser checks. |
-| `d2f69ac` | 三维离线文件内嵌 Three.js 许可全文。 / Embedded license in standalone 3D labs. |
-| `59d758d` | 电机无 WebGL 时的轴向图、双机工作点和 60° 换相边界。 / Axial fallback, paired readings and commutation boundaries. |
-| `ff7479e` | 内嵌引擎用浏览器生成对象标识，文件名按文本显示，聚变以正文计时。 / Web Crypto for embedded UUIDs, text-only import messages and timing based on displayed text. |
-
-## 验证与限制 / Verification and limits
-
-- 从 `git archive` 导出的干净源码重建全部五份 HTML，逐字节核对已提交文件。通过 JS 语法、各项目 `tests/check*.cjs`、`scripts/check-theme.cjs`、`scripts/check-knot.cjs`、`scripts/check_site.py` 及 `scripts/check-browser.cjs`。五个实验室分别断网下载并重开两轮。股票与精馏另测带特殊字符的 CSV 文件名、导入切换、清除与报错。
-- 本轮开发逐幕检查了电机 48 幕与 4 × 6 幕对比、股票 66 幕、海水淡化 29 幕、聚变 42 幕、精馏 79 幕。覆盖桌面、390px、深浅主题、手动接管、减少动态效果、目录往返和无 WebGL 回退。测试使用 Chrome 软件绘制与模拟视口，未覆盖实体手机、全部 GPU、其他浏览器或语音包。
-- 对模型边界的说明保留在各项目 README。ITER 与概念电站分开。仿星器、流动和塔内件属于示意。精馏保留 Aspen Plus V15 对照数据与纯讲解模式。股票采用原有规则核对日期与模拟数据。
-
-A clean archive rebuilt all five committed HTML files byte for byte. Syntax, all lab tests, shared theme, knot geometry, site and browser checks passed. Each offline download was reopened twice. Import tests cover literal CSV file names, switching data, clearing and error messages. Scene reviews during development covered the counts above, desktop and phone layouts, both themes, reduced motion, navigation and unavailable WebGL. Chrome software rendering and emulated viewports do not cover physical phones, every GPU, other browsers or installed voices.
-
-Preserve the teaching limits in the lab READMEs. ITER is separate from the conceptual power plant. The stellarator, fluid paths and internals are illustrative. Keep Distillation's Aspen Plus V15 references and explanation-only format, and Stock's original rule date and simulated-data labels.
-
 ## 维护与复核 / Maintenance
 
 - `site/projects.json` 生成首页和各 Lab 互链，清单或公共输入变化后重建受影响页面。精馏复用海水淡化的 `vendor/three.min.js` 和许可。按需运行 `node scripts/render-previews.cjs` 更新目录图。临时截图不发布。
-- 本次发布无已知阻塞。后续开发从最新 `main` 开新分支。Pages 采用分开的 `build` 与 `deploy` 任务。只更新本交接和更新记录不会触发站点重新部署。
+- 后续开发从最新 `main` 开新分支。Pages 采用分开的 `build` 与 `deploy` 任务。只更新本交接和更新记录不会触发站点重新部署。
 
-Rebuild all affected labs after registry or shared changes. Distillation embeds Desalination’s local Three.js and license. Regenerate previews only when needed. No known release blockers remain. Start new work from the latest `main`. Pages has separate build and deploy jobs. Changes limited to this handoff and the changelog do not trigger a redeployment.
+Rebuild all affected labs after registry or shared changes. Distillation embeds Desalination’s local Three.js and license. Regenerate previews only when needed. Start new work from the latest `main`. Pages has separate build and deploy jobs. Changes limited to this handoff and the changelog do not trigger a redeployment.

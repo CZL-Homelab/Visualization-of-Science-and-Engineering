@@ -47,9 +47,15 @@ Distillation Lab starts from the vapour pressures of two liquids and moves throu
 | [聚变 · Fusion](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/fusion-lab/index.html#c1) | 剖开 ITER，查看线圈、偏滤器和人物比例。Inspect the coils, divertor and human scale reference. |
 | [塔内件 · Column internals](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/distillation-lab/index.html#module-H) | 切换筛板、浮阀和填料，再改变负荷。Change the contact device and loading to compare flow regimes. |
 
-目录可按学科筛选，按 `/` 聚焦搜索框。首页环面结的两个整数分别控制绕大环和截面的圈数。拖动或用方向键旋转，按 Home 复位视角。模型只在交互和尺寸变化时重绘。没有 WebGL 2 时，目录使用同一组坐标绘制可旋转的线框。
+### 首页三维橱窗 / 3D showcase
 
-Filter by subject or press `/` to search the catalog. The two knot parameters count turns around the torus and its cross-section. Drag or use the arrow keys to rotate, and press Home to restore the view. The catalog draws on demand and offers a rotatable wireframe without WebGL 2.
+首页依次展示环面结、无刷电机剖面、模拟 K 线、卷式反渗透膜、托卡马克和筛板精馏塔。默认每 5.5 秒横向切换一次。用左右按钮或下方进度条选展品，点击实验室名称直达对应实验。环面结保留三种绕数，两个数字分别表示沿大环和截面的圈数。
+
+拖动展品或用方向键旋转，Home 复位，Page Up / Page Down 换展品。手动操作会暂停轮播，点击播放可继续。开启“减少动态效果”时默认暂停，切换时没有位移。没有 WebGL 2 时，环面结显示线框，其他展品通过 Canvas 绘制，仍可旋转。目录可按学科筛选，按 `/` 聚焦搜索框。
+
+The showcase cycles horizontally every 5.5 seconds from the torus knot through a motor cutaway, simulated candlesticks, a spiral-wound membrane, a tokamak and a sieve-tray column. Select a model with the previous/next buttons or the progress segments. The lab name opens the corresponding experiment. The knot retains three pairs of winding counts around the torus and its cross-section.
+
+Drag or use the arrow keys to rotate a model, Home to reset, and Page Up / Page Down to change exhibits. Manual interaction pauses the carousel. Press Play to resume. Reduced motion starts paused and disables sliding. Without WebGL 2, the knot uses a wireframe and the miniatures use a software projection. All remain rotatable. Filter the catalog by subject or press `/` to focus search.
 
 没有 WebGL 时，电机实验台与双机对比使用同步的二维轴向图，海水淡化和精馏保留二维流动图，聚变保留文字讲解与仪器。顶栏“离线下载”保存实验程序，不带入导入文件或本次实验状态。
 
@@ -127,7 +133,8 @@ git fetch origin
 ```text
 .github/                 CI、Pages 发布、Issue 与 PR 模板
 assets/                  标识、WebP 预览、共享样式与交互、三维模型工具
-site/                    目录、搜索与三维环面结源码，共享顶栏模板和项目清单
+site/                    目录、搜索与三维橱窗源码，共享顶栏模板和项目清单
+  exhibits/              每个实验室一个同名的三维展品模型
 scripts/                 目录构建、离线内嵌、几何与浏览器检查、预览图导出
 AGENTS.md                仓库级 AI 工作约定
 CONTRIBUTING.md          开发、验证与协作流程
@@ -169,7 +176,7 @@ Projects/
     index.html           生成的离线交付文件，随源码一起提交
 ```
 
-请修改 `src/`，再重新生成 `index.html`。不要只编辑生成页。新增演示放在 `Projects/<slug>/`，提供独立说明、构建和检查方式，并在 `site/projects.json` 登记项目；构建器据此生成目录和对应路由。若项目需要额外资源，请同时扩展打包逻辑。
+请修改 `src/`，再重新生成 `index.html`。不要只编辑生成页。新增演示放在 `Projects/<slug>/`，提供独立说明、构建和检查方式，并在 `site/projects.json` 登记项目和橱窗标题。按[目录维护指南](site/README.md)提供 `site/exhibits/<slug>.js`，构建器会生成对应路由、目录卡片和展位。若项目需要额外资源，请同时扩展打包逻辑。
 
 ## 协作与发布
 
@@ -232,7 +239,7 @@ Update affected READMEs, guides, AGENTS.md and changelog entries in the same PR 
 
 ### Source, identity and collaboration
 
-Edit project `src/` files and regenerate `index.html`; commit both source and the documented generated deliverable. `site/` contains the directory template and project registry, `assets/` holds shared SVG identity and illustrations, and `scripts/` builds and verifies the published directory. Add new demonstrations under `Projects/<slug>/` and register them in `site/projects.json` (including `previewAlt`); extend packaging explicitly if they require extra assets.
+Edit project `src/` files and regenerate `index.html`; commit both source and the documented generated deliverable. `site/` contains the directory template and project registry, `assets/` holds shared SVG identity and illustrations, and `scripts/` builds and verifies the published directory. Add new demonstrations under `Projects/<slug>/` and register them in `site/projects.json` (including `previewAlt` and `showcase`). Supply one interactive miniature in `site/exhibits/<slug>.js` per project. See the [catalog guide](site/README.md). Extend packaging explicitly for extra assets.
 
 The [SVG icon](assets/icon.svg) combines a spatial frame with an orbital path, representing structure, observation and motion. It is used in this README, the directory, and every lab favicon/brand. Each lab embeds it to retain offline operation. The catalog and lab pages link to the complete repository name. See [asset guidance](assets/README.md).
 
