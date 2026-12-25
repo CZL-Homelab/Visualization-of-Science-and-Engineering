@@ -101,6 +101,11 @@ async function checkLab(page, project) {
       get('[data-mode=cutaway]').click();
       state.cut = get('[data-mode=cutaway]').getAttribute('aria-pressed');
       state.motors = document.querySelectorAll('[data-motor]').length;
+      state.sequence = Array.from({length: 7}, () => {
+        const phase = get('#phaseLabel').textContent;
+        get('#step').click();
+        return phase;
+      });
     } else if (get('#btnLabels')) {
       state.scene = window.FL.app.scene.id;
       get('#btnExpand').click();
@@ -144,11 +149,87 @@ async function checkLab(page, project) {
   } else if (slug === 'motor-lab') {
     assert.equal(result.cut, 'true');
     assert.equal(result.motors, 6);
+    assert.deepEqual(result.sequence, ['A+ B−', 'A+ C−', 'B+ C−', 'B+ A−', 'C+ A−', 'C+ B−', 'A+ B−']);
   } else if (slug === 'fusion-lab') {
     assert.equal(result.scene, anchor);
     assert.equal(result.expanded, 'true');
   }
   await page.settle();
+}
+
+// Exercise unavailable contexts independently from the WebGL draw probes.
+async function checkFallbacks(page) {
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + function () {
+    window.hasInk = canvas => {
+      const context = canvas.getContext('2d');
+      if (!context || !canvas.clientWidth || !canvas.clientHeight) return false;
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 32) return true;
+      return false;
+    };
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      return type.includes('webgl') ? null : get.call(this, type, options);
+    };
+  } + ')()' });
+  await page.open('');
+  assert.ok(await page.evaluate(() => {
+    const wire = document.querySelector('#knotView canvas:not([hidden])');
+    return window.hasInk(wire);
+  }), 'Missing wireframe');
+  console.log('PASS catalog wireframe');
+  await page.open('motor-lab', '#lab');
+  const steps = await page.evaluate(async () => {
+    const el = s => document.querySelector(s);
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const results = [];
+    for (const button of document.querySelectorAll('[data-motor]')) {
+      button.click();
+      await frame();
+      const canvas = el('#scene.motor-section');
+      const before = canvas.toDataURL();
+      el('#step').click();
+      await frame();
+      results.push(window.hasInk(canvas) && canvas.toDataURL() !== before);
+    }
+    el('#comparisonStudio').scrollIntoView({behavior:'instant'});
+    return results;
+  });
+  assert.deepEqual(steps, Array(6).fill(true), 'Expected a moving axial diagram for each motor');
+  await page.settle();
+  const compare = await page.evaluate(() => {
+    document.querySelector('[data-pair="1"]').click();
+    for (let i = 0; i < 4; i++) document.getElementById('compareNext').click();
+    return [...document.querySelectorAll('.compare-meter dd')].map(node => node.textContent);
+  });
+  assert.deepEqual(compare, ['80%', '1500 rpm', '41°', '80%', '1370 rpm', '8.7%']);
+  await page.settle();
+  assert.ok(await page.evaluate(() => {
+    const diagrams = [...document.querySelectorAll('.compare-viewport .motor-section')];
+    return diagrams.length === 2 && diagrams.every(window.hasInk);
+  }), 'Both comparison diagrams should remain available');
+  console.log('PASS axial motor diagrams and comparison meters');
+  for (const [slug, ids] of [['desalination-lab', 'BCG'], ['distillation-lab', 'H']]) {
+    await page.open(slug, '#module-' + ids[0]);
+    for (const id of ids) {
+      if (id !== ids[0]) {
+        await page.evaluate(id => document.querySelector('[data-mod=' + id + ']').click(), id);
+        await page.settle();
+      }
+      const displayed = await page.evaluate(id =>
+        document.querySelector('[data-mod][aria-current=true]').dataset.mod === id &&
+        document.querySelector('.viewtabs button.on').textContent.startsWith('2D') &&
+        document.querySelector('.viewtabs button:disabled') &&
+        [...document.querySelectorAll('#stageBody canvas')].some(window.hasInk), id);
+      assert.ok(displayed, slug + ' ' + id + ' 2D fallback');
+    }
+  }
+  console.log('PASS 2D desalination and distillation views');
+  await page.open('fusion-lab', '#c1');
+  assert.ok(await page.evaluate(() => !document.getElementById('fallback').hidden &&
+    document.getElementById('caption').textContent.trim().length > 20 && window.FL.app.scene.id === 'c1'
+  ), 'Fusion lessons should survive a missing WebGL context');
+  console.log('PASS catalog and four labs without WebGL');
 }
 
 withChrome(async page => {
@@ -175,4 +256,5 @@ withChrome(async page => {
       console.log('PASS', width, theme, project.slug);
     }
   }
+  await checkFallbacks(page);
 }).catch(err => { console.error(err); process.exitCode = 1; });

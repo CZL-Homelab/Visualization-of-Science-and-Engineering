@@ -89,3 +89,22 @@ shading:['闭合罩极铜环','固定件。环绕突出磁极的一部分，主�
 bolts:['端盖紧固螺钉','固定件。把端盖与机壳紧固在一起，六角头与垫圈展示装配位置。'],
 fan:['输出端叶轮','跟轴旋转的机械输出示意，不自动施加真实风机负载；勾选“显示风扇叶片”显示。']
 };
+
+function motorPartInfo(id) {
+  if (id === 'rotor' && state.motor === 'brushed')
+    return ['转子电枢铁芯', '旋转件。叠片铁芯承载电枢绕组，与轴和换向器同步旋转；永久磁铁位于外侧固定定子。'];
+  if (id === 'stator' && state.motor === 'brushed')
+    return ['永磁定子', '固定件。两片弧形永磁体建立固定磁场，气隙中的磁场由 N 极指向 S 极。'];
+  if (id === 'rotor' && isInd())
+    return [
+      '转子叠片铁芯',
+      '旋转件。导条实际嵌在转子槽内，铁芯提供磁路。分解时将铁芯从笼架中移开，仅为教学透视。',
+    ];
+  if (id === 'windings' && state.motor === 'brushed')
+    return ['旋转电枢绕组', '旋转件。铜线圈通过两片换向器连接到碳刷，经过中性面时电流反接。'];
+  if (id === 'windings' && state.motor === 'shaded')
+    return ['主绕组', '固定件。单相电流使主磁通交变，罩极铜环对其中一部分磁通产生滞后作用。'];
+  if (id === 'windings' && state.motor === 'capacitor')
+    return ['主、副绕组', '固定件。主副磁轴相隔 90°电角度；副绕组串联运行电容，使电流在时间上错相。'];
+  return partDescriptions[id];
+}

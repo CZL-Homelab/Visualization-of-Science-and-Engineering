@@ -6,6 +6,27 @@ const c=vm.createContext({console,Math,document:{querySelector:()=>node,querySel
 for(const f of ['core.js','courses.js','engine.js'])vm.runInContext(fs.readFileSync(path.join(root,'src',f),'utf8'),c);
 const run=s=>vm.runInContext(s,c);
 const near=(a,b,t=1e-8)=>assert.ok(Math.abs(a-b)<t,`${a} != ${b}`);
+// Exact 60-degree steps from rest, including wraparound and both sides of
+// each boundary. Sampling a point inside each sector misses a skipped step.
+for (let i = -24; i <= 24; i++) {
+  const at = i * Math.PI / 3, expected = (i % 6 + 6) % 6;
+  assert.equal(run(`sector(${at})`), expected);
+  assert.equal(run(`sector(${at - 1e-7})`), (expected + 5) % 6);
+  assert.equal(run(`sector(${at + 1e-7})`), expected);
+}
+for (const id of ['brushed', 'shaded', 'capacitor', 'induction', 'pmsm', 'bldc']) {
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    const r = run(`state.motor='${id}';state.theta=${angle};motorField(currents(state.theta))`);
+    if (id === 'capacitor') {
+      near(r.length * Math.cos(r.angle), Math.cos(angle));
+      near(r.length * Math.sin(r.angle), 0.8 * Math.cos(angle - 70 * Math.PI / 180));
+    } else if (id === 'shaded') near(r.length, 0);
+    else if (id === 'brushed') near(r.angle, Math.PI);
+    else if (id === 'bldc') near(r.angle, Math.floor(i / 2) * Math.PI / 3 - Math.PI / 6);
+    else near(r.angle, angle);
+  }
+}
 // Derive the field from three winding axes, rather than the animation's angle formula.
 for(let sector=0;sector<6;sector++){
   const r=run(`state.motor='bldc';state.theta=${(sector+.3)*Math.PI/3};({i:currents(state.theta),a:phaseAngle()})`);

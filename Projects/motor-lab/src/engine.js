@@ -298,22 +298,7 @@ class MotorScene {
     return useful.includes(id) || (!compact && ['stator', 'commutator'].includes(id));
   }
   info(id) {
-    if (id === 'rotor' && state.motor === 'brushed')
-      return ['转子电枢铁芯', '旋转件。叠片铁芯承载电枢绕组，与轴和换向器同步旋转；永久磁铁位于外侧固定定子。'];
-    if (id === 'stator' && state.motor === 'brushed')
-      return ['永磁定子', '固定件。两片弧形永磁体建立固定磁场，气隙中的磁场由 N 极指向 S 极。'];
-    if (id === 'rotor' && isInd())
-      return [
-        '转子叠片铁芯',
-        '旋转件。导条实际嵌在转子槽内，铁芯提供磁路。分解时将铁芯从笼架中移开，仅为教学透视。',
-      ];
-    if (id === 'windings' && state.motor === 'brushed')
-      return ['旋转电枢绕组', '旋转件。铜线圈通过两片换向器连接到碳刷，经过中性面时电流反接。'];
-    if (id === 'windings' && state.motor === 'shaded')
-      return ['主绕组', '固定件。单相电流使主磁通交变，罩极铜环对其中一部分磁通产生滞后作用。'];
-    if (id === 'windings' && state.motor === 'capacitor')
-      return ['主、副绕组', '固定件。主副磁轴相隔 90°电角度；副绕组串联运行电容，使电流在时间上错相。'];
-    return partDescriptions[id];
+    return motorPartInfo(id);
   }
   clear() {
     const geometries = new Set(),
@@ -1082,17 +1067,12 @@ class MotorScene {
     this.fieldArrow.visible = state.motor !== 'shaded';
     this.localFlux.visible = state.motor === 'shaded';
     this.fieldTrail.visible = !['brushed', 'shaded'].includes(state.motor);
-    let angle =
-      state.motor === 'brushed'
-        ? Math.PI
-        : state.motor === 'capacitor'
-          ? Math.atan2(cur[1], cur[0])
-          : phaseAngle();
+    const { angle, length } = motorField(cur);
     this.fieldArrow.rotation.x = angle;
     this.fluxLoops.visible =
       axial && this.mode === 'cutaway' && !this.focus && state.motor !== 'shaded' && this.explosion < 0.01;
     this.fluxLoops.rotation.x = angle;
-    this.fieldArrow.scale.setScalar(state.motor === 'capacitor' ? Math.max(0.1, Math.hypot(cur[0], cur[1])) : 1);
+    this.fieldArrow.scale.setScalar(length);
     this.rotArrow.position.x = 0.02 - (state.motor === 'brushed' ? 0 : this.explosion * 2.55);
     this.rotArrow.rotation.x = state.rot;
     this.rotArrow.visible = state.motor !== 'shaded';

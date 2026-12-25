@@ -17,7 +17,7 @@ window.updateSceneCaption = () => {
     : teaching.overview
       ? '运行导览 · 手动观察'
       : '第 ' + (teaching.step + 1) + ' 幕 / 8　' + s.title;
-  $('#captionText').textContent = teaching.overview || teaching.showcase ? selected.hint : s.watch;
+  $('#captionText').textContent = teaching.overview || teaching.showcase ? motorHint() : s.watch;
   $('#holdDemo').textContent = state.playing ? '暂停演示' : '继续演示';
   $('#holdDemo').setAttribute('aria-pressed', String(state.playing));
   directorStep = -1;
@@ -202,7 +202,7 @@ const comparisonPairs = [
     ],
   },
 ];
-let comp = { pair: 0, stage: 0, time: 0, playing: !reducedMotion, visible: false, engines: [], states: [] };
+let comp = { pair: 0, stage: 0, time: 0, playing: !reducedMotion, visible: false, engines: [], sections: [], states: [] };
 function motorContext(snapshot, fn) {
   const save = { ...state };
   Object.assign(state, snapshot);
@@ -214,14 +214,12 @@ function motorContext(snapshot, fn) {
 }
 function prepareComparison() {
   if (!comp.engines.length) {
-    try {
-      comp.engines = [
-        new MotorScene($('#compareLeft'), $('#compareLeftLabels')),
-        new MotorScene($('#compareRight'), $('#compareRightLabels')),
-      ];
-    } catch (e) {
-      $('#compareConclusion').textContent = '当前设备无法同时建立两个三维视图，请使用主实验台逐个对照。';
-      return;
+    const views = ['Left', 'Right'].map(side => motorView($('#compare' + side), $('#compare' + side + 'Labels')));
+    comp.engines = views.map(view => view.engine);
+    comp.sections = views.map(view => view.draw);
+    if (comp.sections.some(Boolean)) {
+      $('#comparisonStudio .sectiontop small').textContent = 'WebGL 不可用的视图以二维轴向图展示';
+      $('#comparisonStudio .smallnote span').hidden = true;
     }
   }
   const pair = comparisonPairs[comp.pair];
@@ -241,10 +239,12 @@ function prepareComparison() {
     particles: true,
   }));
   comp.engines.forEach((e, i) => {
+    if (!e) return;
     motorContext(comp.states[i], () => e.build());
     e.onInspect = (factor, reset) => {
       setComparisonPlaying(false);
       const other = comp.engines[1 - i];
+      if (!other) return;
       if (reset) {
         motorContext(comp.states[1 - i], () => other.setView('orbit'));
         return;
@@ -271,18 +271,32 @@ function setComparisonStage(index) {
     `0${comp.stage + 1} / 06 · ${['拆开结构', '电流路径', '磁场形成', '转子运动', '增加负载', '能量链条'][comp.stage]}`;
   comp.engines.forEach((e, i) =>
     motorContext(comp.states[i], () => {
-      e.setMode(comp.stage === 0 ? 'exploded' : 'cutaway');
+      e?.setMode(comp.stage === 0 ? 'exploded' : 'cutaway');
       comp.states[i].explode = state.explode;
       comp.states[i].section = state.section;
       comp.states[i].load = state.load = comparisonLoad();
       comp.states[i].field = comp.stage >= 1;
       if (!comp.playing && (state.motor === 'pmsm' || state.motor === 'bldc'))
         comp.states[i].rot = phaseAngle() - (values().angle * Math.PI) / 180;
+      updateComparisonMeter(i);
+      if (!e) return;
       e.setView(comp.stage >= 2 && comp.stage <= 4 ? 'front' : 'orbit');
       e.select(comp.stage === 1 ? 'windings' : null);
       e.isolated = false;
     }),
   );
+}
+const meters = ['Left', 'Right'].map(side => {
+  const root = $('#compare' + side + 'Meter');
+  const [load, rotor, condition] = root.querySelectorAll('dd');
+  return { load, rotor, condition, label: root.querySelector('div:last-child dt') };
+});
+function updateComparisonMeter(i) {
+  const meter = meters[i], p = workingPoint();
+  meter.load.textContent = Math.round(state.load) + '%';
+  meter.rotor.textContent = p.rotor + ' rpm';
+  meter.label.textContent = p.label;
+  meter.condition.textContent = p.value + p.unit;
 }
 function comparisonLoad() {
   return comp.stage === 4 ? Math.min(100, 40 + comp.time * 4) : 40;
@@ -298,6 +312,7 @@ function updateComparison(dt, elapsed) {
     motorContext(s, () => {
       state.playing = comp.playing;
       state.load = comparisonLoad();
+      if (state.load !== s.load) updateComparisonMeter(i);
       if (state.playing) {
         const d = dt * TAU * 0.18;
         state.theta += d;
@@ -311,7 +326,8 @@ function updateComparison(dt, elapsed) {
         }
       }
       state.field = comp.stage >= 1;
-      e.update(dt);
+      if (e) e.update(dt);
+      else comp.sections[i]();
       Object.assign(s, state);
     });
   });
@@ -348,7 +364,7 @@ $('#compareRestart').onclick = () => {
   setComparisonStage(0);
 };
 window.addEventListener('czl:theme', () => {
-  comp.engines.forEach((engine) => engine.setTheme(document.documentElement.dataset.theme));
+  comp.engines.forEach((engine) => engine?.setTheme(document.documentElement.dataset.theme));
 });
 new IntersectionObserver(
   (entries) => {

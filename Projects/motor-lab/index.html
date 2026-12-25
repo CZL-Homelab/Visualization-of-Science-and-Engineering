@@ -288,7 +288,16 @@ main input[type=checkbox]{margin:0}
 #modelLabels,.compare-labels{pointer-events:none}
 #scene,.compare-viewport canvas{touch-action:none;cursor:grab;outline-offset:-3px}
 #scene:active,.compare-viewport canvas:active{cursor:grabbing}
-#sceneError{position:absolute;inset:15%;z-index:1;display:grid;place-items:center;font-size:14px;color:var(--muted);text-align:center}
+#scene.motor-section,.compare-viewport .motor-section{touch-action:auto;cursor:default}
+.axial-only :is(.model-toolbar,.scene-tools label,#fitView,#isolatePart,.control:has(#explode),.toggles>span),
+.axial-only .toggles label:has(#labels,#fan,#section,#particles){display:none}
+.axial-only .controls{grid-template-columns:auto repeat(2,minmax(0,1fr))}
+@media(max-width:850px){.axial-only .controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.compare-meter{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:12px 8px;text-align:center;border-block:1px solid var(--line-soft)}
+.compare-meter div+div{border-left:1px solid var(--line)}
+.compare-meter dt{font-size:12px;color:var(--muted)}
+.compare-meter dd{margin:4px 0 0;font:600 clamp(12px,1.12vw,17px)/1.3 var(--mono);color:var(--cyan)}
+
 .model-label.selected{background:var(--cyan);color:var(--accent-ink);border-color:var(--cyan)}
 .model-toolbar{padding:10px 16px 6px;border-top:1px solid var(--line-soft);flex-wrap:wrap}
 .mode-switch{background:var(--panel-2);border-radius:10px;gap:2px}
@@ -715,7 +724,6 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
   <div class="model-window">
     <canvas id="scene" aria-label="三维电机。拖动或方向键旋转，双指或加减键缩放，Home 复位。下方零件列表可选择部件。" tabindex="0"></canvas>
     <div id="modelLabels" aria-hidden="true"></div>
-    <div id="sceneError" class="hide" role="alert"></div>
   </div>
   <div class="model-toolbar">
     <div class="mode-switch" role="group" aria-label="三维显示模式"><button data-mode="assembled">整体</button><button data-mode="cutaway">剖面</button><button data-mode="exploded" class="active">爆炸分解</button><button data-mode="xray">透视内部</button></div>
@@ -744,7 +752,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 <section class="content" id="energy"><hr class="sectionrule"><div class="sectiontop"><h2>02 / 电去了哪里？</h2><small>电源名称不能直接决定效率</small></div><div class="lossgrid"><div class="prose"><h3>没有变成轴功率的部分，主要成为热。</h3><p>传统小型交流风扇常使用罩极或单相感应电机。转子感应电流、绕组电阻、铁芯损耗，以及不理想的磁场都会消耗能量。永磁无刷电机减少了转子励磁电流带来的损耗，但仍有定子铜耗、铁耗、驱动器损耗和机械损耗。</p><div class="formula">η = P<sub>轴输出</sub> / P<sub>电输入</sub><br>P<sub>损耗</sub> = P<sub>输入</sub> − P<sub>输出</sub></div><p><strong>无功功率本身不等于发热。</strong>建立磁场所需的无功电流往返交换能量，但这部分电流也流过实际电阻，从而增加 I²R 损耗。</p><div class="callout"><b>同风量，才好比较。</b>电机效率、扇叶气动效率、驱动器效率是不同环节。温升还取决于散热条件，不能仅凭摸起来热不热推断效率。</div></div><div class="experiment"><h3>同一轴输出下的损耗账本</h3><p class="smallnote">手动假设效率，比较电网端总输入。各项损耗比例仅作可调账本示例，不代表某型号或某类电机的测量结果。</p><label for="shaftPower">轴输出功率 <strong id="shaftOut">20 W</strong></label><input type="range" id="shaftPower" min="5" max="100" value="20"><label for="efficiency">电源至轴的总效率 <strong id="effOut">70%</strong></label><input type="range" id="efficiency" min="15" max="95" value="70"><div class="lossbar" id="lossbar"></div><div class="losslegend" id="losslegend"></div><div class="energy-values"><div><b id="pin"></b><span>输入功率</span></div><div><b id="heat"></b><span>总损耗</span></div><div><b id="cost"></b><span>运行 8 小时耗电</span></div></div><p class="blocknote">轴输出不等于有效空气功率。风扇最终传给空气的能量也会逐渐耗散为热；此处关注电机及驱动器本身的损耗。</p></div></div></section>
 <section class="content" id="compare"><hr class="sectionrule"><div class="sectiontop"><h2>03 / 这些名字，不在同一个分类轴上</h2></div><div class="taxonomy"><div class="tax"><b>交流 / 直流：供电与驱动</b><p>描述电源或驱动体系。市电 BLDC 风扇先将交流整流，再由电子驱动器给绕组换向。</p></div><div class="tax"><b>有刷 / 无刷：换向与接触</b><p>BLDC 没有电刷与机械换向器。感应电机也通常没有电刷，但不因此就称为 BLDC。</p></div><div class="tax"><b>同步 / 异步：磁场与转速</b><p>同步电机稳态时转子与旋转磁场同速；异步电机电动运行需要转差来感应转子电流。</p></div></div><div class="tablewrap"><table><thead><tr><th>本实验室模型</th><th>转子磁场来源</th><th>如何换向 / 造旋转磁场</th><th>转速关系</th><th>典型用途与特点</th></tr></thead><tbody id="comparison"></tbody></table></div><p class="blocknote">BLDC 与正弦驱动永磁同步电机在结构和控制上有交叠。这里用“六步梯形换相”与“正弦电流驱动”帮助比较，不把名称当成互斥的硬性边界。并非所有电脑风扇都是三相六步驱动；单相、两相无刷方案也很常见。</p></section>
 <section class="content" id="faq"><hr class="sectionrule"><div class="sectiontop"><h2>04 / 把容易混淆的地方说清楚</h2></div><details open><summary>“无刷”就是没有石墨刷子吗？</summary><p>对 BLDC 来说，是没有向旋转电枢供电并配合机械换向的电刷和分段换向器。有刷直流电机的电刷是滑动电接点；线圈随转子转，换向器在适当角度反接电流。BLDC 把线圈放在定子，永磁体放在转子，由半导体开关完成换相。电刷也不全是纯石墨，可能含铜等材料。</p></details><details><summary>单相交流电怎么启动电机？</summary><p>单个绕组形成的脉动磁场可分解成幅值相等、方向相反的旋转磁场，静止时净启动转矩为零。电容运转电机让空间错开的主副绕组电流产生相位差；罩极电机利用短路铜环使部分磁通滞后。实际磁场通常不是理想圆形旋转磁场，反向分量与损耗会随工况改变。</p></details><details><summary>同步为什么仍有“落后角”？</summary><p>同步指稳态角速度相同，不表示转子磁轴和定子磁场轴始终重合。为了产生转矩，两者存在角度差，称为转矩角或负载角。负载增加时角度通常增大；超过能力可能失步。实验台只模拟可稳定运行的工作区间。</p></details><details><summary>为什么异步电机不能完全追上磁场？</summary><p>在理想正序基波分析下，转子若与磁场同速，两者相对运动为零，转子感应电动势和电流随之趋零，无法维持电动转矩。电动工况下 s=(nₛ−n)/nₛ；转子铜耗为 sPδ，电磁转换机械功率为 (1−s)Pδ。单相电机有正反向磁场，不能直接用这一条关系概括全部转子损耗。</p></details><details><summary>BLDC 绕组里也有交流，为什么还叫直流电机？</summary><p>名称通常指直流供电和电子换相的驱动体系。直流母线经过逆变桥后，绕组电流会随位置换向。常见路径是“市电交流 → 整流滤波 → 直流母线 → 逆变驱动 → 电机”。转子跟随电子控制的磁场，因此属于永磁同步机范畴。</p></details><details><summary>转得慢，是不是就一定省电？</summary><p>在相似工况、相同叶轮和近似恒定空气密度下，风机相似定律给出风量约随转速变化，压升约随转速平方变化，轴功率约随转速立方变化。实际还受风道、控制方式和效率变化影响。降速常能明显减小轴功率，但不能把调压感应电机的损耗与变频 / BLDC 调速混为一谈。</p></details><details><summary>电机发热大，哪些因素可能参与？</summary><p>绕组 I²R 损耗、铁芯磁滞与涡流、转子感应电流、轴承摩擦、风阻和驱动器损耗。罩极铜环也有损耗。电容衰减、轴承卡滞或堵转可能造成异常温升；允许温度和判断方法应以具体产品资料为准，本网站不提供故障温度阈值。</p></details><div class="resources"><span>延伸阅读 / 原厂资料</span><a href="https://www.microchip.com/en-us/application-notes/an885" target="_blank" rel="noopener">Microchip · BLDC Fundamentals ↗</a><a href="https://www.orientalmotor.com.sg/sg/tech/reference/ac-motor01" target="_blank" rel="noopener">Oriental Motor · 感应与电容电机 ↗</a><a href="https://www.ti.com/video/series/precision-labs/ti-precision-labs-brushless-dc-motors.html" target="_blank" rel="noopener">TI · 电机驱动课程 ↗</a><a href="https://www.nidec.com/en/products/small-precision-motors/contents/technology/motor/basic/00027/" target="_blank" rel="noopener">Nidec · 感应电机特性 ↗</a></div></section>
-<section class="content comparison-studio" id="comparisonStudio"><div class="sectiontop"><h2>同一位置，看清不同原理</h2><small>双模型 · 同步运镜 · 全流程对比</small></div><div id="pairPicker" class="pair-picker"></div><div class="compare-toolbar"><span id="compareStage"></span><button id="comparePrev">← 上一幕</button><button id="comparePlay">Ⅱ 暂停对比</button><button id="compareNext">下一幕 →</button><button id="compareRestart">从头演示</button></div><div class="compare-grid"><article><h3 id="compareLeftTitle"></h3><div class="compare-viewport"><canvas tabindex="0" id="compareLeft" aria-label="左侧电机同步对比"></canvas><div id="compareLeftLabels" class="compare-labels"></div></div><p id="compareLeftCopy"></p></article><article><h3 id="compareRightTitle"></h3><div class="compare-viewport"><canvas tabindex="0" id="compareRight" aria-label="右侧电机同步对比"></canvas><div id="compareRightLabels" class="compare-labels"></div></div><p id="compareRightCopy"></p></article></div><div class="compare-conclusion" id="compareConclusion"></div><p class="smallnote">两边采用相同频率、负载与观察位置。箭头与电流为慢放教学示意；拖动任一模型，两侧同步旋转。手动操作暂停演示，下一幕恢复预设视角。</p></section><section class="content learning-check"><div class="sectiontop"><h2>05 / 用一个问题，检查是否看懂</h2><small>随电机类型切换</small></div><div id="quiz"></div></section></main>
+<section class="content comparison-studio" id="comparisonStudio"><div class="sectiontop"><h2>同一位置，看清不同原理</h2><small>双模型 · 同步运镜 · 全流程对比</small></div><div id="pairPicker" class="pair-picker"></div><div class="compare-toolbar"><span id="compareStage"></span><button id="comparePrev">← 上一幕</button><button id="comparePlay">Ⅱ 暂停对比</button><button id="compareNext">下一幕 →</button><button id="compareRestart">从头演示</button></div><div class="compare-grid"><article><h3 id="compareLeftTitle"></h3><div class="compare-viewport"><canvas tabindex="0" id="compareLeft" aria-label="左侧电机同步对比"></canvas><div id="compareLeftLabels" class="compare-labels"></div></div><dl class="compare-meter" id="compareLeftMeter" aria-label="稳态教学值"><div><dt>轴端负载</dt><dd></dd></div><div><dt>转子转速</dt><dd></dd></div><div><dt></dt><dd></dd></div></dl><p id="compareLeftCopy"></p></article><article><h3 id="compareRightTitle"></h3><div class="compare-viewport"><canvas tabindex="0" id="compareRight" aria-label="右侧电机同步对比"></canvas><div id="compareRightLabels" class="compare-labels"></div></div><dl class="compare-meter" id="compareRightMeter" aria-label="稳态教学值"><div><dt>轴端负载</dt><dd></dd></div><div><dt>转子转速</dt><dd></dd></div><div><dt></dt><dd></dd></div></dl><p id="compareRightCopy"></p></article></div><div class="compare-conclusion" id="compareConclusion"></div><p class="smallnote">两侧负载同步变化，读数为简化稳态值。交流频率设为 25 Hz，有刷电机使用等效电压指令。<span>拖动任一模型，两侧同步旋转。手动操作暂停演示，下一幕恢复预设视角。</span></p></section><section class="content learning-check"><div class="sectiontop"><h2>05 / 用一个问题，检查是否看懂</h2><small>随电机类型切换</small></div><div id="quiz"></div></section></main>
 <section class="lab-directory" aria-labelledby="labDirectoryTitle">
   <div class="dir-head">
     <h2 id="labDirectoryTitle">换一个实验室</h2>
@@ -1043,12 +1051,53 @@ const motors=[
 const state={motor:'bldc',playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,theta:0,rot:0,freq:25,load:40,explode:.62,field:true,labels:true,particles:true,fan:false,section:true,yaw:-.28,pitch:.55,zoom:1,speed:1,tab:'structure'};
 let selected=motors[0],frame,last=0;
 const seq=[[1,-1,0],[1,0,-1],[0,1,-1],[-1,1,0],[-1,0,1],[0,-1,1]],seqNames=['A+ B−','A+ C−','B+ C−','B+ A−','C+ A−','C+ B−'];
-function sector(t){return Math.floor(((t%TAU+TAU)%TAU)/(TAU/6))%6}
+function sector(t) {
+  // Snap only round-off at commutation boundaries. Adding a full turn before
+  // flooring can otherwise put an exact 60° step back in the previous sector.
+  const steps = t / (TAU / 6);
+  const index = Math.floor(steps + 1e-10);
+  return (index % 6 + 6) % 6;
+}
 function isInd(){return ['induction','capacitor','shaded'].includes(state.motor)}
 function values(){let ns=60*state.freq;let s=state.motor==='induction'?.015+.09*state.load/100:state.motor==='capacitor'?.05+.20*state.load/100:state.motor==='shaded'?.12+.32*state.load/100:0;let nr=isInd()?ns*(1-s):ns; if(state.motor==='brushed')nr=state.freq/60*3000*(1-.24*state.load/100);return {ns,nr,s,angle:15+state.load*.32}}
 function currents(t){if(state.motor==='bldc')return seq[sector(t)];if(state.motor==='brushed')return [Math.cos(state.rot)>=0?1:-1,0,0];if(state.motor==='capacitor')return [Math.cos(t),.8*Math.cos(t-70*Math.PI/180),0];if(state.motor==='shaded')return [Math.cos(t),.55*Math.cos(t-.7),0];return [0,1,2].map(i=>Math.cos(t-i*TAU/3))}
 function phaseAngle(){return state.motor==='bldc'?sector(state.theta)*Math.PI/3-Math.PI/6:state.theta}
-function updateMetrics(){const v=values(),brush=state.motor==='brushed';$('#ns').textContent=brush?'—':Math.round(v.ns);$('#nr').textContent=Math.round(v.nr);$('#thirdLabel').textContent=isInd()?'转差率':brush?'换向方式':state.motor==='bldc'?'跟随角设定':'负载角';$('#thirdUnit').textContent=isInd()?'%':brush?'':'°';$('#slip').textContent=isInd()?(v.s*100).toFixed(1):brush?'机械':Math.round(v.angle);$('#status').textContent=selected.comm.includes('六步')?'电子六步换相':brush?'碳刷接触供电':isInd()?'感应产生转矩':'同步运行';$('#phaseLabel').textContent=state.motor==='bldc'?seqNames[sector(state.theta)]:brush?(Math.cos(state.rot)>=0?'转子电流 +':'转子电流 −'):state.motor==='capacitor'?'主相 / 副相':state.motor==='shaded'?'主磁通 / 滞后磁通':'A / B / C';$('#waveLabel').textContent=brush?'转子线圈电流 · 示意':state.motor==='shaded'?'局部磁通 · 归一化':'相电流 · 归一化';$('#freqLabel').textContent=brush?'等效电压指令':'电气频率';$('#freqOut').textContent=brush?Math.round(state.freq/60*100)+'%':state.freq+' Hz';$('#play').textContent=state.playing?'Ⅱ 暂停':'▶ 运行';$('#play').setAttribute('aria-pressed',state.playing);}
+// View the positive shaft end. Zero is up, positive angles turn towards +z.
+// The shaded pole has two local fluxes instead of a single revolving field.
+function motorField(cur) {
+  if (state.motor === 'shaded') return { angle: 0, length: 0 };
+  if (state.motor === 'brushed') return { angle: Math.PI, length: 1 };
+  if (state.motor === 'capacitor')
+    return { angle: Math.atan2(cur[1], cur[0]), length: Math.max(0.1, Math.hypot(cur[0], cur[1])) };
+  return { angle: phaseAngle(), length: 1 };
+}
+function workingPoint() {
+  const v = values(), brush = state.motor === 'brushed';
+  return {
+    field: brush ? '—' : Math.round(v.ns),
+    rotor: Math.round(v.nr),
+    label: isInd() ? '转差率' : brush ? '换向方式' : state.motor === 'bldc' ? '跟随角设定' : '负载角',
+    unit: isInd() ? '%' : brush ? '' : '°',
+    value: isInd() ? (v.s * 100).toFixed(1) : brush ? '机械' : Math.round(v.angle)
+  };
+}
+function updateMetrics(){
+  const point = workingPoint(), brush = state.motor === 'brushed';
+  $('#ns').textContent = point.field;
+  $('#nr').textContent = point.rotor;
+  $('#thirdLabel').textContent = point.label;
+  $('#thirdUnit').textContent = point.unit;
+  $('#slip').textContent = point.value;
+  $('#status').textContent = selected.comm.includes('六步') ? '电子六步换相' : brush ? '碳刷接触供电' : isInd() ? '感应产生转矩' : '同步运行';
+  $('#phaseLabel').textContent = state.motor === 'bldc' ? seqNames[sector(state.theta)]
+    : brush ? (Math.cos(state.rot) >= 0 ? '转子电流 +' : '转子电流 −')
+    : state.motor === 'capacitor' ? '主相 / 副相' : state.motor === 'shaded' ? '主磁通 / 滞后磁通' : 'A / B / C';
+  $('#waveLabel').textContent = brush ? '转子线圈电流 · 示意' : state.motor === 'shaded' ? '局部磁通 · 归一化' : '相电流 · 归一化';
+  $('#freqLabel').textContent = brush ? '等效电压指令' : '电气频率';
+  $('#freqOut').textContent = brush ? Math.round(state.freq / 60 * 100) + '%' : state.freq + ' Hz';
+  $('#play').textContent = state.playing ? 'Ⅱ 暂停' : '▶ 运行';
+  $('#play').setAttribute('aria-pressed', state.playing);
+}
 function choose(id){state.motor=id;selected=motors.find(m=>m.id===id);state.theta=0;state.rot=0;$('#motorTitle').textContent=selected.name;$('#motorSubtitle').textContent=selected.sub;$('#guideText').textContent=selected.hint;$$('.motorbutton').forEach(b=>{b.classList.toggle('active',b.dataset.motor===id);b.setAttribute('aria-pressed',b.dataset.motor===id)});renderLesson();updateMetrics();if(window.lab)lab.changeMotor(id);}
 $('#motorlist').innerHTML=motors.map((m,i)=>`<button class="motorbutton" data-motor="${m.id}" aria-pressed="false"><span class="num">0${i+1}</span><span><strong>${m.name}</strong><small>${m.en}</small></span></button>`).join('');
 $$('.motorbutton').forEach(b=>b.onclick=()=>choose(b.dataset.motor));
@@ -1161,6 +1210,25 @@ shading:['闭合罩极铜环','固定件。环绕突出磁极的一部分，主�
 bolts:['端盖紧固螺钉','固定件。把端盖与机壳紧固在一起，六角头与垫圈展示装配位置。'],
 fan:['输出端叶轮','跟轴旋转的机械输出示意，不自动施加真实风机负载；勾选“显示风扇叶片”显示。']
 };
+
+function motorPartInfo(id) {
+  if (id === 'rotor' && state.motor === 'brushed')
+    return ['转子电枢铁芯', '旋转件。叠片铁芯承载电枢绕组，与轴和换向器同步旋转；永久磁铁位于外侧固定定子。'];
+  if (id === 'stator' && state.motor === 'brushed')
+    return ['永磁定子', '固定件。两片弧形永磁体建立固定磁场，气隙中的磁场由 N 极指向 S 极。'];
+  if (id === 'rotor' && isInd())
+    return [
+      '转子叠片铁芯',
+      '旋转件。导条实际嵌在转子槽内，铁芯提供磁路。分解时将铁芯从笼架中移开，仅为教学透视。',
+    ];
+  if (id === 'windings' && state.motor === 'brushed')
+    return ['旋转电枢绕组', '旋转件。铜线圈通过两片换向器连接到碳刷，经过中性面时电流反接。'];
+  if (id === 'windings' && state.motor === 'shaded')
+    return ['主绕组', '固定件。单相电流使主磁通交变，罩极铜环对其中一部分磁通产生滞后作用。'];
+  if (id === 'windings' && state.motor === 'capacitor')
+    return ['主、副绕组', '固定件。主副磁轴相隔 90°电角度；副绕组串联运行电容，使电流在时间上错相。'];
+  return partDescriptions[id];
+}
 
 </script>
 <script>
@@ -1464,22 +1532,7 @@ class MotorScene {
     return useful.includes(id) || (!compact && ['stator', 'commutator'].includes(id));
   }
   info(id) {
-    if (id === 'rotor' && state.motor === 'brushed')
-      return ['转子电枢铁芯', '旋转件。叠片铁芯承载电枢绕组，与轴和换向器同步旋转；永久磁铁位于外侧固定定子。'];
-    if (id === 'stator' && state.motor === 'brushed')
-      return ['永磁定子', '固定件。两片弧形永磁体建立固定磁场，气隙中的磁场由 N 极指向 S 极。'];
-    if (id === 'rotor' && isInd())
-      return [
-        '转子叠片铁芯',
-        '旋转件。导条实际嵌在转子槽内，铁芯提供磁路。分解时将铁芯从笼架中移开，仅为教学透视。',
-      ];
-    if (id === 'windings' && state.motor === 'brushed')
-      return ['旋转电枢绕组', '旋转件。铜线圈通过两片换向器连接到碳刷，经过中性面时电流反接。'];
-    if (id === 'windings' && state.motor === 'shaded')
-      return ['主绕组', '固定件。单相电流使主磁通交变，罩极铜环对其中一部分磁通产生滞后作用。'];
-    if (id === 'windings' && state.motor === 'capacitor')
-      return ['主、副绕组', '固定件。主副磁轴相隔 90°电角度；副绕组串联运行电容，使电流在时间上错相。'];
-    return partDescriptions[id];
+    return motorPartInfo(id);
   }
   clear() {
     const geometries = new Set(),
@@ -2248,17 +2301,12 @@ class MotorScene {
     this.fieldArrow.visible = state.motor !== 'shaded';
     this.localFlux.visible = state.motor === 'shaded';
     this.fieldTrail.visible = !['brushed', 'shaded'].includes(state.motor);
-    let angle =
-      state.motor === 'brushed'
-        ? Math.PI
-        : state.motor === 'capacitor'
-          ? Math.atan2(cur[1], cur[0])
-          : phaseAngle();
+    const { angle, length } = motorField(cur);
     this.fieldArrow.rotation.x = angle;
     this.fluxLoops.visible =
       axial && this.mode === 'cutaway' && !this.focus && state.motor !== 'shaded' && this.explosion < 0.01;
     this.fluxLoops.rotation.x = angle;
-    this.fieldArrow.scale.setScalar(state.motor === 'capacitor' ? Math.max(0.1, Math.hypot(cur[0], cur[1])) : 1);
+    this.fieldArrow.scale.setScalar(length);
     this.rotArrow.position.x = 0.02 - (state.motor === 'brushed' ? 0 : this.explosion * 2.55);
     this.rotArrow.rotation.x = state.rot;
     this.rotArrow.visible = state.motor !== 'shaded';
@@ -2469,6 +2517,189 @@ class MotorScene {
 
 </script>
 <script>
+/* Axial diagram for browsers that cannot allocate a WebGL context. The
+ * lesson, shaft angle, current sequence and operating point stay shared. */
+function motorView(canvas, labels) {
+  try {
+    return { engine: new MotorScene(canvas, labels) };
+  } catch (error) {
+    if (error.message !== 'WebGL unavailable') console.error(error);
+    // A failed renderer may have already claimed the canvas for a GL context.
+    const section = canvas.cloneNode(false);
+    section.removeAttribute('tabindex');
+    section.setAttribute('aria-label', '二维轴向示意图，显示定子、转子和磁场。读数与分步讲解同步。');
+    section.classList.add('motor-section');
+    canvas.replaceWith(section);
+    return { engine: null, draw: axialSection(section) };
+  }
+}
+
+function axialSection(canvas) {
+  const ctx = canvas.getContext('2d');
+  let key, theme, colors;
+  new ResizeObserver(() => { key = null; }).observe(canvas);
+  function arc(r, color, width, start = 0, end = TAU) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, start, end);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  function dot(x, y, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+  function label(text, x, y, color, size = 14) {
+    ctx.font = '600 ' + size + 'px system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+  function arrow(angle, length) {
+    ctx.save();
+    ctx.rotate(-angle);
+    ctx.beginPath();
+    ctx.moveTo(-3, -10);
+    ctx.lineTo(-3, -length + 15);
+    ctx.lineTo(-9, -length + 15);
+    ctx.lineTo(0, -length);
+    ctx.lineTo(9, -length + 15);
+    ctx.lineTo(3, -length + 15);
+    ctx.lineTo(3, -10);
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = colors.panel;
+    ctx.stroke();
+    ctx.fillStyle = colors.yellow;
+    ctx.fill();
+    ctx.restore();
+  }
+  function rotorLabel(text, x, y, size) {
+    // Anchor the symbol to the rotor without turning a minus into a vertical bar.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(state.rot);
+    label(text, 0, 0, text === 'N' || text === 'S' ? colors.panel : colors.text, size);
+    ctx.restore();
+  }
+  return function draw() {
+    const mode = document.documentElement.dataset.theme;
+    const next = [mode, state.motor, state.theta, state.rot, state.field, devicePixelRatio].join('/');
+    if (next === key) return;
+    key = next;
+    if (theme !== mode || !colors) {
+      const style = getComputedStyle(canvas);
+      const names = ['text','panel','panel-3','line','muted','yellow','cyan','orange','red','blue','green'];
+      colors = Object.fromEntries(names.map(n => [n, style.getPropertyValue('--' + n).trim()]));
+      theme = mode;
+    }
+    const [w, h] = resize(canvas);
+    ctx.clearRect(0, 0, w, h);
+    const c = colors, cur = currents(state.theta), brush = state.motor === 'brushed',
+      shade = state.motor === 'shaded', cap = state.motor === 'capacitor';
+    const scale = Math.min((w - 20) / 340, (h - 46) / 340);
+    if (scale <= 0) return;
+    label(brush ? '永磁定子' : shade ? '主磁极与罩极铜环' : cap ? '主、副绕组' : '三相定子绕组', w / 2, 15, c.muted, 12);
+    label(brush ? '电枢绕组随轴旋转' : isInd() ? '鼠笼转子' : '永磁转子', w / 2, h - 14, c.muted, 12);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(scale, scale);
+    arc(156, c.line, 11);
+    arc(164, c.muted, 1);
+    for (let i = 0; i < 60; i++) {
+      ctx.rotate(TAU / 60);
+      ctx.fillStyle = i % 5 ? c.muted : c.text;
+      ctx.fillRect(-0.8, -160, 1.6, i % 5 ? 4 : 9);
+    }
+    if (brush) {
+      for (let i = 0; i < 2; i++) {
+        arc(123, i ? c.blue : c.red, 48, (i - 0.5) * Math.PI - 0.92, (i - 0.5) * Math.PI + 0.92);
+        label(i ? 'S' : 'N', 0, i ? 124 : -124, c.panel, 18);
+      }
+    } else if (shade) {
+      for (let i = 0; i < 2; i++) {
+        ctx.save();
+        ctx.rotate(i * Math.PI);
+        for (let k = 0; k < 2; k++) {
+          const sign = Math.sign(cur[k]) * (i ? -1 : 1);
+          ctx.globalAlpha = state.field ? 0.18 + Math.abs(cur[k]) * 0.8 : 0.32;
+          arc(123, state.field ? (sign > 0 ? c.red : c.blue) : c.muted, 43,
+            -Math.PI / 2 + (k ? -0.83 : -0.17), -Math.PI / 2 + (k ? -0.19 : 0.83));
+        }
+        ctx.globalAlpha = 1;
+        ctx.rotate(-0.51);
+        ctx.strokeStyle = c.orange;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(-39, -148, 78, 59);
+        ctx.restore();
+      }
+    } else {
+      const n = cap ? 4 : 6;
+      for (let i = 0; i < n; i++) {
+        const phase = cap ? i % 2 : (2 * i) % 3;
+        const relative = cur[phase] * (cap ? (i < 2 ? 1 : -1) : (i % 2 ? -1 : 1));
+        const color = [c.orange, c.blue, c.green][phase];
+        const a = -i * TAU / n;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = c.line;
+        ctx.fillRect(-16, -150, 32, 56);
+        ctx.fillRect(-29, -97, 58, 6);
+        ctx.globalAlpha = 0.34 + 0.66 * Math.abs(relative);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        for (let j = 0; j < 4; j++) ctx.strokeRect(-22, -144 + j * 11, 44, 7);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = c.panel;
+        ctx.fillRect(-20, -135, 40, 24);
+        ctx.translate(0, -123);
+        ctx.rotate(-a);
+        label((cap ? '主副' : 'ABC')[phase] + (Math.abs(relative) < 0.01 ? '0' : relative > 0 ? '+' : '−'), 0, 0, color, 16);
+        ctx.restore();
+      }
+    }
+    ctx.save();
+    ctx.rotate(-state.rot);
+    dot(0, 0, 81, c['panel-3']);
+    arc(80, c.muted, 2);
+    if (isInd()) {
+      arc(68, c.orange, 3);
+      for (let i = 0; i < 20; i++) {
+        dot(0, -68, 6, c.orange);
+        ctx.rotate(TAU / 20);
+      }
+    } else if (brush) {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = c.orange;
+      for (let i = 0; i < 5; i++) ctx.strokeRect(-59 + i * 5, -37, 118 - i * 10, 74);
+      for (const side of [-1, 1]) {
+        dot(side * 49, 0, 13, c.panel);
+        rotorLabel(side * cur[0] > 0 ? '+' : '−', side * 49, 0, 19);
+      }
+    } else {
+      arc(64, c.red, 29, -Math.PI + 0.03, -0.03);
+      arc(64, c.blue, 29, 0.03, Math.PI - 0.03);
+      rotorLabel('N', 0, -64, 16);
+      rotorLabel('S', 0, 64, 16);
+    }
+    ctx.fillStyle = c.cyan;
+    ctx.fillRect(-2, -46, 4, 46);
+    ctx.restore();
+    if (state.field && !shade) {
+      const field = motorField(cur);
+      arrow(field.angle, 89 * field.length);
+    }
+    dot(0, 0, 13, c.muted);
+    dot(0, 0, 9, c.panel);
+    ctx.restore();
+  };
+}
+
+</script>
+<script>
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let reducedMotion = motion.matches;
 let sceneVisible = true;
@@ -2489,14 +2720,15 @@ const teaching = {
   selected: null,
   isolated: false,
 };
-let engine = null;
-try {
-  engine = new MotorScene($('#scene'));
-} catch (error) {
-  $('#sceneError').classList.remove('hide');
-  $('#sceneError').textContent =
-    '当前浏览器无法启动 WebGL 三维显示。请使用启用硬件加速的 Chrome / Edge，或更新显卡驱动后重试。下面的分步讲解和波形仍可使用。';
-  if (error.message !== 'WebGL unavailable') console.error(error);
+const { engine, draw: drawSection } = motorView($('#scene'));
+if (drawSection) {
+  $('.workspace').classList.add('axial-only');
+  $('.stagefoot .legend').innerHTML = '<span><i class="dot" style="background:var(--cyan)"></i>转子标记</span>' +
+    '<span id="fieldKey"></span><span class="slow-note">慢放示意</span>';
+  $('.readout .smallnote').textContent = '轴向图仅画出主要磁极和绕组。正负号表示绕组方向，明暗表示相对幅值。转速为简化稳态值。';
+  $('.sidebar .smallnote').textContent = 'WebGL 不可用，已切换到二维轴向示意。用步进键跟踪磁场与转子。';
+  $('#partList').setAttribute('aria-label', '选择零件说明');
+  $('.lab-nav a[href="#lab"]').textContent = '实验台';
 }
 function manual() {
   if (!teaching.auto && !teaching.showcase && !teaching.spoken) return;
@@ -2550,11 +2782,11 @@ function selectPart(id) {
   teaching.selected = id;
   teaching.isolated = false;
   engine?.select(id, false);
-  const info = id ? (engine ? engine.info(id) : partDescriptions[id]) : null;
+  const info = id ? motorPartInfo(id) : null;
   $('#partName').textContent = info ? info[0] : '沿着轴线，认识整台电机';
   $('#partDescription').textContent = info
     ? info[1]
-    : '点击三维零件或上方索引，查看结构作用；再用“单独查看”检查细节。';
+    : engine ? '点击三维零件或上方索引，查看结构作用；再用“单独查看”检查细节。' : '选择上方索引，阅读各个零件的作用。';
   $('#isolatePart').disabled = !id;
   $('#isolatePart').textContent = '单独查看';
   $('#isolatePart').setAttribute('aria-pressed', 'false');
@@ -2566,13 +2798,14 @@ function selectPart(id) {
 function renderPartList() {
   const available = engine
     ? engine.parts.filter((p) => p.id !== 'fan' || state.fan)
-    : Object.keys(partDescriptions)
-        .slice(0, 8)
-        .map((id, i) => ({ id, number: i + 1 }));
+    : ['housing', 'stator', 'windings', 'rotor', ...(isInd() ? ['cage'] : []), 'shaft', 'bearingFront',
+        'bearingRear', 'front', 'rear', 'bolts', ...({
+          brushed: ['commutator','brushes'], capacitor: ['capacitor'], shaded: ['shading'], induction: []
+        }[state.motor] || ['drive'])].map((id, i) => ({ id, number: i + 1 }));
   $('#partList').innerHTML = available
     .map(
       (p) =>
-        `<button data-part="${p.id}" aria-pressed="false"><i>${String(p.number).padStart(2, '0')}</i>${(engine ? engine.info(p.id) : partDescriptions[p.id])[0]}</button>`,
+        `<button data-part="${p.id}" aria-pressed="false"><i>${String(p.number).padStart(2, '0')}</i>${motorPartInfo(p.id)[0]}</button>`,
     )
     .join('');
   $$('[data-part]').forEach(
@@ -2596,7 +2829,7 @@ function setMode(mode) {
     b.classList.toggle('active', b.dataset.mode === mode);
     b.setAttribute('aria-pressed', b.dataset.mode === mode);
   });
-  $('#sceneStatus').textContent = {
+  $('#sceneStatus').textContent = drawSection ? '二维轴向图 · WebGL 不可用' : {
     assembled: '整体装配 / ASSEMBLY',
     cutaway: '结构剖面 / CUTAWAY',
     exploded: '轴向分解 / EXPLODED VIEW',
@@ -2761,6 +2994,12 @@ function circuitDiagram() {
   }
   return `<svg class="circuit-diagram" viewBox="0 0 285 100" role="img" aria-label="${m === 'bldc' ? '当前换相开关状态' : m === 'capacitor' ? '主绕组与串联电容的副绕组支路' : m === 'brushed' ? '固定电刷与旋转分段换向器' : m === 'induction' ? '闭合鼠笼与转速差' : m === 'shaded' ? '未罩极区与罩极区磁通时序' : '三相逆变桥结构'}">${svg}</svg>`;
 }
+function motorHint() {
+  if (!drawSection) return selected.hint;
+  if (state.motor === 'brushed') return '红蓝两极固定在定子上。转动的是中间的电枢线圈，正负号每半圈交换一次。';
+  if (state.motor === 'induction') return '提高负载，黄色磁场指针更快地超越转子上的青色标记。转差表示速度差的比例。';
+  return selected.hint;
+}
 function changeMotor() {
   window.onMotorEntry?.();
   cancelSpeech();
@@ -2789,9 +3028,10 @@ function changeMotor() {
   $('#chapter').textContent = '观察运行过程';
   $('#courseTitle').textContent = selected.name;
   $('#courseBody').textContent = selected.comm + '。常见用途包括' + selected.usage + '。';
-  $('#courseWatch').textContent = selected.sub + '。转动模型观察剖面，切换到轴向观察可看到完整的定子环。';
+  $('#courseWatch').textContent = selected.sub + (engine ? '。转动模型观察剖面，切换到轴向观察可看到完整的定子环。' : '。用步进键比较定子和转子的运动。');
   $('#courseWhy').textContent = selected.relation + '。选择上方步骤，逐层观察结构和运动。';
-  $('#guideText').textContent = selected.hint;
+  if (drawSection) $('#fieldKey').textContent = state.motor === 'shaded' ? '红蓝表示局部磁通方向' : '金色箭头表示磁场';
+  $('#guideText').textContent = motorHint();
   $('#guideLabel').textContent = '运行导览';
   engine?.build();
   renderPartList();
@@ -2873,7 +3113,7 @@ $('#play').onclick = () => {
 $('#step').onclick = () => {
   manual();
   state.playing = false;
-  state.theta += TAU / 6;
+  state.theta = (state.theta + TAU / 6) % TAU;
   state.rot += (TAU / 6) * (isInd() ? 1 - values().s : 1);
   if (!isInd() && state.motor !== 'brushed') state.rot = phaseAngle() - (values().angle * Math.PI) / 180;
   updateMetrics();
@@ -2900,6 +3140,8 @@ $('#frequency').oninput = (e) => {
 };
 $('#load').oninput = (e) => {
   state.load = +e.target.value;
+  if (!state.playing && (state.motor === 'bldc' || state.motor === 'pmsm'))
+    state.rot = phaseAngle() - (values().angle * Math.PI) / 180;
   $('#loadOut').textContent = state.load + '%';
   updateMetrics();
 };
@@ -3073,6 +3315,7 @@ function animateScene(ts) {
       if ($('#courseProgress').style.width !== progress) $('#courseProgress').style.width = progress;
     }
     engine?.update(dt);
+    drawSection?.();
     const key = [state.motor, state.theta, state.rot, state.freq, state.load, state.playing].join('/');
     const waveStyle = key + document.documentElement.dataset.theme;
     if (waveKey !== waveStyle) {
@@ -3128,7 +3371,7 @@ window.updateSceneCaption = () => {
     : teaching.overview
       ? '运行导览 · 手动观察'
       : '第 ' + (teaching.step + 1) + ' 幕 / 8　' + s.title;
-  $('#captionText').textContent = teaching.overview || teaching.showcase ? selected.hint : s.watch;
+  $('#captionText').textContent = teaching.overview || teaching.showcase ? motorHint() : s.watch;
   $('#holdDemo').textContent = state.playing ? '暂停演示' : '继续演示';
   $('#holdDemo').setAttribute('aria-pressed', String(state.playing));
   directorStep = -1;
@@ -3313,7 +3556,7 @@ const comparisonPairs = [
     ],
   },
 ];
-let comp = { pair: 0, stage: 0, time: 0, playing: !reducedMotion, visible: false, engines: [], states: [] };
+let comp = { pair: 0, stage: 0, time: 0, playing: !reducedMotion, visible: false, engines: [], sections: [], states: [] };
 function motorContext(snapshot, fn) {
   const save = { ...state };
   Object.assign(state, snapshot);
@@ -3325,14 +3568,12 @@ function motorContext(snapshot, fn) {
 }
 function prepareComparison() {
   if (!comp.engines.length) {
-    try {
-      comp.engines = [
-        new MotorScene($('#compareLeft'), $('#compareLeftLabels')),
-        new MotorScene($('#compareRight'), $('#compareRightLabels')),
-      ];
-    } catch (e) {
-      $('#compareConclusion').textContent = '当前设备无法同时建立两个三维视图，请使用主实验台逐个对照。';
-      return;
+    const views = ['Left', 'Right'].map(side => motorView($('#compare' + side), $('#compare' + side + 'Labels')));
+    comp.engines = views.map(view => view.engine);
+    comp.sections = views.map(view => view.draw);
+    if (comp.sections.some(Boolean)) {
+      $('#comparisonStudio .sectiontop small').textContent = 'WebGL 不可用的视图以二维轴向图展示';
+      $('#comparisonStudio .smallnote span').hidden = true;
     }
   }
   const pair = comparisonPairs[comp.pair];
@@ -3352,10 +3593,12 @@ function prepareComparison() {
     particles: true,
   }));
   comp.engines.forEach((e, i) => {
+    if (!e) return;
     motorContext(comp.states[i], () => e.build());
     e.onInspect = (factor, reset) => {
       setComparisonPlaying(false);
       const other = comp.engines[1 - i];
+      if (!other) return;
       if (reset) {
         motorContext(comp.states[1 - i], () => other.setView('orbit'));
         return;
@@ -3382,18 +3625,32 @@ function setComparisonStage(index) {
     `0${comp.stage + 1} / 06 · ${['拆开结构', '电流路径', '磁场形成', '转子运动', '增加负载', '能量链条'][comp.stage]}`;
   comp.engines.forEach((e, i) =>
     motorContext(comp.states[i], () => {
-      e.setMode(comp.stage === 0 ? 'exploded' : 'cutaway');
+      e?.setMode(comp.stage === 0 ? 'exploded' : 'cutaway');
       comp.states[i].explode = state.explode;
       comp.states[i].section = state.section;
       comp.states[i].load = state.load = comparisonLoad();
       comp.states[i].field = comp.stage >= 1;
       if (!comp.playing && (state.motor === 'pmsm' || state.motor === 'bldc'))
         comp.states[i].rot = phaseAngle() - (values().angle * Math.PI) / 180;
+      updateComparisonMeter(i);
+      if (!e) return;
       e.setView(comp.stage >= 2 && comp.stage <= 4 ? 'front' : 'orbit');
       e.select(comp.stage === 1 ? 'windings' : null);
       e.isolated = false;
     }),
   );
+}
+const meters = ['Left', 'Right'].map(side => {
+  const root = $('#compare' + side + 'Meter');
+  const [load, rotor, condition] = root.querySelectorAll('dd');
+  return { load, rotor, condition, label: root.querySelector('div:last-child dt') };
+});
+function updateComparisonMeter(i) {
+  const meter = meters[i], p = workingPoint();
+  meter.load.textContent = Math.round(state.load) + '%';
+  meter.rotor.textContent = p.rotor + ' rpm';
+  meter.label.textContent = p.label;
+  meter.condition.textContent = p.value + p.unit;
 }
 function comparisonLoad() {
   return comp.stage === 4 ? Math.min(100, 40 + comp.time * 4) : 40;
@@ -3409,6 +3666,7 @@ function updateComparison(dt, elapsed) {
     motorContext(s, () => {
       state.playing = comp.playing;
       state.load = comparisonLoad();
+      if (state.load !== s.load) updateComparisonMeter(i);
       if (state.playing) {
         const d = dt * TAU * 0.18;
         state.theta += d;
@@ -3422,7 +3680,8 @@ function updateComparison(dt, elapsed) {
         }
       }
       state.field = comp.stage >= 1;
-      e.update(dt);
+      if (e) e.update(dt);
+      else comp.sections[i]();
       Object.assign(s, state);
     });
   });
@@ -3459,7 +3718,7 @@ $('#compareRestart').onclick = () => {
   setComparisonStage(0);
 };
 window.addEventListener('czl:theme', () => {
-  comp.engines.forEach((engine) => engine.setTheme(document.documentElement.dataset.theme));
+  comp.engines.forEach((engine) => engine?.setTheme(document.documentElement.dataset.theme));
 });
 new IntersectionObserver(
   (entries) => {

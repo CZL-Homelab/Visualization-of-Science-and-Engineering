@@ -18,14 +18,15 @@ const teaching = {
   selected: null,
   isolated: false,
 };
-let engine = null;
-try {
-  engine = new MotorScene($('#scene'));
-} catch (error) {
-  $('#sceneError').classList.remove('hide');
-  $('#sceneError').textContent =
-    '当前浏览器无法启动 WebGL 三维显示。请使用启用硬件加速的 Chrome / Edge，或更新显卡驱动后重试。下面的分步讲解和波形仍可使用。';
-  if (error.message !== 'WebGL unavailable') console.error(error);
+const { engine, draw: drawSection } = motorView($('#scene'));
+if (drawSection) {
+  $('.workspace').classList.add('axial-only');
+  $('.stagefoot .legend').innerHTML = '<span><i class="dot" style="background:var(--cyan)"></i>转子标记</span>' +
+    '<span id="fieldKey"></span><span class="slow-note">慢放示意</span>';
+  $('.readout .smallnote').textContent = '轴向图仅画出主要磁极和绕组。正负号表示绕组方向，明暗表示相对幅值。转速为简化稳态值。';
+  $('.sidebar .smallnote').textContent = 'WebGL 不可用，已切换到二维轴向示意。用步进键跟踪磁场与转子。';
+  $('#partList').setAttribute('aria-label', '选择零件说明');
+  $('.lab-nav a[href="#lab"]').textContent = '实验台';
 }
 function manual() {
   if (!teaching.auto && !teaching.showcase && !teaching.spoken) return;
@@ -79,11 +80,11 @@ function selectPart(id) {
   teaching.selected = id;
   teaching.isolated = false;
   engine?.select(id, false);
-  const info = id ? (engine ? engine.info(id) : partDescriptions[id]) : null;
+  const info = id ? motorPartInfo(id) : null;
   $('#partName').textContent = info ? info[0] : '沿着轴线，认识整台电机';
   $('#partDescription').textContent = info
     ? info[1]
-    : '点击三维零件或上方索引，查看结构作用；再用“单独查看”检查细节。';
+    : engine ? '点击三维零件或上方索引，查看结构作用；再用“单独查看”检查细节。' : '选择上方索引，阅读各个零件的作用。';
   $('#isolatePart').disabled = !id;
   $('#isolatePart').textContent = '单独查看';
   $('#isolatePart').setAttribute('aria-pressed', 'false');
@@ -95,13 +96,14 @@ function selectPart(id) {
 function renderPartList() {
   const available = engine
     ? engine.parts.filter((p) => p.id !== 'fan' || state.fan)
-    : Object.keys(partDescriptions)
-        .slice(0, 8)
-        .map((id, i) => ({ id, number: i + 1 }));
+    : ['housing', 'stator', 'windings', 'rotor', ...(isInd() ? ['cage'] : []), 'shaft', 'bearingFront',
+        'bearingRear', 'front', 'rear', 'bolts', ...({
+          brushed: ['commutator','brushes'], capacitor: ['capacitor'], shaded: ['shading'], induction: []
+        }[state.motor] || ['drive'])].map((id, i) => ({ id, number: i + 1 }));
   $('#partList').innerHTML = available
     .map(
       (p) =>
-        `<button data-part="${p.id}" aria-pressed="false"><i>${String(p.number).padStart(2, '0')}</i>${(engine ? engine.info(p.id) : partDescriptions[p.id])[0]}</button>`,
+        `<button data-part="${p.id}" aria-pressed="false"><i>${String(p.number).padStart(2, '0')}</i>${motorPartInfo(p.id)[0]}</button>`,
     )
     .join('');
   $$('[data-part]').forEach(
@@ -125,7 +127,7 @@ function setMode(mode) {
     b.classList.toggle('active', b.dataset.mode === mode);
     b.setAttribute('aria-pressed', b.dataset.mode === mode);
   });
-  $('#sceneStatus').textContent = {
+  $('#sceneStatus').textContent = drawSection ? '二维轴向图 · WebGL 不可用' : {
     assembled: '整体装配 / ASSEMBLY',
     cutaway: '结构剖面 / CUTAWAY',
     exploded: '轴向分解 / EXPLODED VIEW',
@@ -290,6 +292,12 @@ function circuitDiagram() {
   }
   return `<svg class="circuit-diagram" viewBox="0 0 285 100" role="img" aria-label="${m === 'bldc' ? '当前换相开关状态' : m === 'capacitor' ? '主绕组与串联电容的副绕组支路' : m === 'brushed' ? '固定电刷与旋转分段换向器' : m === 'induction' ? '闭合鼠笼与转速差' : m === 'shaded' ? '未罩极区与罩极区磁通时序' : '三相逆变桥结构'}">${svg}</svg>`;
 }
+function motorHint() {
+  if (!drawSection) return selected.hint;
+  if (state.motor === 'brushed') return '红蓝两极固定在定子上。转动的是中间的电枢线圈，正负号每半圈交换一次。';
+  if (state.motor === 'induction') return '提高负载，黄色磁场指针更快地超越转子上的青色标记。转差表示速度差的比例。';
+  return selected.hint;
+}
 function changeMotor() {
   window.onMotorEntry?.();
   cancelSpeech();
@@ -318,9 +326,10 @@ function changeMotor() {
   $('#chapter').textContent = '观察运行过程';
   $('#courseTitle').textContent = selected.name;
   $('#courseBody').textContent = selected.comm + '。常见用途包括' + selected.usage + '。';
-  $('#courseWatch').textContent = selected.sub + '。转动模型观察剖面，切换到轴向观察可看到完整的定子环。';
+  $('#courseWatch').textContent = selected.sub + (engine ? '。转动模型观察剖面，切换到轴向观察可看到完整的定子环。' : '。用步进键比较定子和转子的运动。');
   $('#courseWhy').textContent = selected.relation + '。选择上方步骤，逐层观察结构和运动。';
-  $('#guideText').textContent = selected.hint;
+  if (drawSection) $('#fieldKey').textContent = state.motor === 'shaded' ? '红蓝表示局部磁通方向' : '金色箭头表示磁场';
+  $('#guideText').textContent = motorHint();
   $('#guideLabel').textContent = '运行导览';
   engine?.build();
   renderPartList();
@@ -402,7 +411,7 @@ $('#play').onclick = () => {
 $('#step').onclick = () => {
   manual();
   state.playing = false;
-  state.theta += TAU / 6;
+  state.theta = (state.theta + TAU / 6) % TAU;
   state.rot += (TAU / 6) * (isInd() ? 1 - values().s : 1);
   if (!isInd() && state.motor !== 'brushed') state.rot = phaseAngle() - (values().angle * Math.PI) / 180;
   updateMetrics();
@@ -429,6 +438,8 @@ $('#frequency').oninput = (e) => {
 };
 $('#load').oninput = (e) => {
   state.load = +e.target.value;
+  if (!state.playing && (state.motor === 'bldc' || state.motor === 'pmsm'))
+    state.rot = phaseAngle() - (values().angle * Math.PI) / 180;
   $('#loadOut').textContent = state.load + '%';
   updateMetrics();
 };
@@ -602,6 +613,7 @@ function animateScene(ts) {
       if ($('#courseProgress').style.width !== progress) $('#courseProgress').style.width = progress;
     }
     engine?.update(dt);
+    drawSection?.();
     const key = [state.motor, state.theta, state.rot, state.freq, state.load, state.playing].join('/');
     const waveStyle = key + document.documentElement.dataset.theme;
     if (waveKey !== waveStyle) {

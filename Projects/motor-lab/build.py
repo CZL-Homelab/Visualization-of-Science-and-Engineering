@@ -8,7 +8,7 @@ html=(root/'src/page.html').read_text(encoding='utf-8')
 html=html.replace('/* LAB_STYLES */',(root/'src/lab.css').read_text(encoding='utf-8'))
 for token,file in [('<!-- COURSE_PANEL -->','course.html'),('<!-- PARTS_PANEL -->','parts.html')]:
     html=html.replace(token,(root/'src'/file).read_text(encoding='utf-8'))
-scripts = ['vendor/three.min.js','src/core.js','src/courses.js','src/engine.js','src/app.js','src/director.js']
+scripts = ['vendor/three.min.js','src/core.js','src/courses.js','src/engine.js','src/section.js','src/app.js','src/director.js']
 html = html.replace('<!-- LAB_SCRIPTS -->', '\n'.join(inline_script(root / name) for name in scripts))
 html=embed_experience(html, 'motor-lab')
 with (root/'index.html').open('w',encoding='utf-8',newline='\n') as output:

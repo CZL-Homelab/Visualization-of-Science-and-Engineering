@@ -11,12 +11,53 @@ const motors=[
 const state={motor:'bldc',playing:!matchMedia('(prefers-reduced-motion: reduce)').matches,theta:0,rot:0,freq:25,load:40,explode:.62,field:true,labels:true,particles:true,fan:false,section:true,yaw:-.28,pitch:.55,zoom:1,speed:1,tab:'structure'};
 let selected=motors[0],frame,last=0;
 const seq=[[1,-1,0],[1,0,-1],[0,1,-1],[-1,1,0],[-1,0,1],[0,-1,1]],seqNames=['A+ B−','A+ C−','B+ C−','B+ A−','C+ A−','C+ B−'];
-function sector(t){return Math.floor(((t%TAU+TAU)%TAU)/(TAU/6))%6}
+function sector(t) {
+  // Snap only round-off at commutation boundaries. Adding a full turn before
+  // flooring can otherwise put an exact 60° step back in the previous sector.
+  const steps = t / (TAU / 6);
+  const index = Math.floor(steps + 1e-10);
+  return (index % 6 + 6) % 6;
+}
 function isInd(){return ['induction','capacitor','shaded'].includes(state.motor)}
 function values(){let ns=60*state.freq;let s=state.motor==='induction'?.015+.09*state.load/100:state.motor==='capacitor'?.05+.20*state.load/100:state.motor==='shaded'?.12+.32*state.load/100:0;let nr=isInd()?ns*(1-s):ns; if(state.motor==='brushed')nr=state.freq/60*3000*(1-.24*state.load/100);return {ns,nr,s,angle:15+state.load*.32}}
 function currents(t){if(state.motor==='bldc')return seq[sector(t)];if(state.motor==='brushed')return [Math.cos(state.rot)>=0?1:-1,0,0];if(state.motor==='capacitor')return [Math.cos(t),.8*Math.cos(t-70*Math.PI/180),0];if(state.motor==='shaded')return [Math.cos(t),.55*Math.cos(t-.7),0];return [0,1,2].map(i=>Math.cos(t-i*TAU/3))}
 function phaseAngle(){return state.motor==='bldc'?sector(state.theta)*Math.PI/3-Math.PI/6:state.theta}
-function updateMetrics(){const v=values(),brush=state.motor==='brushed';$('#ns').textContent=brush?'—':Math.round(v.ns);$('#nr').textContent=Math.round(v.nr);$('#thirdLabel').textContent=isInd()?'转差率':brush?'换向方式':state.motor==='bldc'?'跟随角设定':'负载角';$('#thirdUnit').textContent=isInd()?'%':brush?'':'°';$('#slip').textContent=isInd()?(v.s*100).toFixed(1):brush?'机械':Math.round(v.angle);$('#status').textContent=selected.comm.includes('六步')?'电子六步换相':brush?'碳刷接触供电':isInd()?'感应产生转矩':'同步运行';$('#phaseLabel').textContent=state.motor==='bldc'?seqNames[sector(state.theta)]:brush?(Math.cos(state.rot)>=0?'转子电流 +':'转子电流 −'):state.motor==='capacitor'?'主相 / 副相':state.motor==='shaded'?'主磁通 / 滞后磁通':'A / B / C';$('#waveLabel').textContent=brush?'转子线圈电流 · 示意':state.motor==='shaded'?'局部磁通 · 归一化':'相电流 · 归一化';$('#freqLabel').textContent=brush?'等效电压指令':'电气频率';$('#freqOut').textContent=brush?Math.round(state.freq/60*100)+'%':state.freq+' Hz';$('#play').textContent=state.playing?'Ⅱ 暂停':'▶ 运行';$('#play').setAttribute('aria-pressed',state.playing);}
+// View the positive shaft end. Zero is up, positive angles turn towards +z.
+// The shaded pole has two local fluxes instead of a single revolving field.
+function motorField(cur) {
+  if (state.motor === 'shaded') return { angle: 0, length: 0 };
+  if (state.motor === 'brushed') return { angle: Math.PI, length: 1 };
+  if (state.motor === 'capacitor')
+    return { angle: Math.atan2(cur[1], cur[0]), length: Math.max(0.1, Math.hypot(cur[0], cur[1])) };
+  return { angle: phaseAngle(), length: 1 };
+}
+function workingPoint() {
+  const v = values(), brush = state.motor === 'brushed';
+  return {
+    field: brush ? '—' : Math.round(v.ns),
+    rotor: Math.round(v.nr),
+    label: isInd() ? '转差率' : brush ? '换向方式' : state.motor === 'bldc' ? '跟随角设定' : '负载角',
+    unit: isInd() ? '%' : brush ? '' : '°',
+    value: isInd() ? (v.s * 100).toFixed(1) : brush ? '机械' : Math.round(v.angle)
+  };
+}
+function updateMetrics(){
+  const point = workingPoint(), brush = state.motor === 'brushed';
+  $('#ns').textContent = point.field;
+  $('#nr').textContent = point.rotor;
+  $('#thirdLabel').textContent = point.label;
+  $('#thirdUnit').textContent = point.unit;
+  $('#slip').textContent = point.value;
+  $('#status').textContent = selected.comm.includes('六步') ? '电子六步换相' : brush ? '碳刷接触供电' : isInd() ? '感应产生转矩' : '同步运行';
+  $('#phaseLabel').textContent = state.motor === 'bldc' ? seqNames[sector(state.theta)]
+    : brush ? (Math.cos(state.rot) >= 0 ? '转子电流 +' : '转子电流 −')
+    : state.motor === 'capacitor' ? '主相 / 副相' : state.motor === 'shaded' ? '主磁通 / 滞后磁通' : 'A / B / C';
+  $('#waveLabel').textContent = brush ? '转子线圈电流 · 示意' : state.motor === 'shaded' ? '局部磁通 · 归一化' : '相电流 · 归一化';
+  $('#freqLabel').textContent = brush ? '等效电压指令' : '电气频率';
+  $('#freqOut').textContent = brush ? Math.round(state.freq / 60 * 100) + '%' : state.freq + ' Hz';
+  $('#play').textContent = state.playing ? 'Ⅱ 暂停' : '▶ 运行';
+  $('#play').setAttribute('aria-pressed', state.playing);
+}
 function choose(id){state.motor=id;selected=motors.find(m=>m.id===id);state.theta=0;state.rot=0;$('#motorTitle').textContent=selected.name;$('#motorSubtitle').textContent=selected.sub;$('#guideText').textContent=selected.hint;$$('.motorbutton').forEach(b=>{b.classList.toggle('active',b.dataset.motor===id);b.setAttribute('aria-pressed',b.dataset.motor===id)});renderLesson();updateMetrics();if(window.lab)lab.changeMotor(id);}
 $('#motorlist').innerHTML=motors.map((m,i)=>`<button class="motorbutton" data-motor="${m.id}" aria-pressed="false"><span class="num">0${i+1}</span><span><strong>${m.name}</strong><small>${m.en}</small></span></button>`).join('');
 $$('.motorbutton').forEach(b=>b.onclick=()=>choose(b.dataset.motor));
