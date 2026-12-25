@@ -29,3 +29,64 @@ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);const duplicate=[..
 // Runtime-generated HTML templates are in scripts; check only static document IDs.
 const staticIds=[...html.split('<script>')[0].matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(staticIds).size,staticIds.length);
 console.log('PASS: 6 BLDC vectors, 72 sinusoidal field states, 9 induction operating points, 72 brush torque signs, N-pole geometry, 48 lessons, offline packaging, unique static IDs.');
+
+// Exercise actual meshes and perspective frusta without a GPU. Only the DOM
+// labels, sprite textures and final rasterization are replaced for Node.
+c.document.documentElement = {dataset:{theme:'light'}};
+const stage = run(`
+  const reducedMotion = true;
+  const testScene = Object.assign(Object.create(MotorScene.prototype), {
+    scene:new THREE.Scene(), camera:new THREE.PerspectiveCamera(33,1,.1,150),
+    root:new THREE.Group(), target:new THREE.Vector3(), lookTarget:new THREE.Vector3(),
+    cam:{az:0,el:0,distance:10}, desired:{az:0,el:0,distance:10},
+    labelRoot:{}, renderer:{frames:0,render(){this.frames++}},
+    makeLabels(){}, updateLabels(){}, textSprite(){return new THREE.Object3D()}
+  });
+  testScene.createMaterials();
+  testScene.scene.add(testScene.root);
+  testScene;
+`);
+const T = c.THREE;
+const projected = new T.Vector3(), transform = new T.Matrix4();
+let frames = 0;
+for (const id of run('motors.map(m=>m.id)')) {
+  run(`state.motor='${id}';state.playing=false;state.rot=.52;state.theta=.98;testScene.build()`);
+  for (const [width,height] of [[820,445],[342,380]]) {
+    Object.assign(stage,{width,height});
+    stage.camera.aspect=width/height;
+    stage.camera.updateProjectionMatrix();
+    for (const [mode,view] of [['cutaway','orbit'], ['cutaway','front'], ['exploded','orbit'], ['assembled','side']]) {
+      stage.setMode(mode);
+      stage.setView(view);
+      stage.update(1/60);
+      const count=stage.renderer.frames;
+      stage.update(1/60);
+      assert.equal(stage.renderer.frames,count,'A paused and settled model redrew an identical frame');
+      if (mode==='cutaway' && view==='front') {
+        assert.ok(stage.nearTeeth.every(o=>o.visible) && stage.cutObjects.every(o=>o.visible),'Missing axial ring');
+        assert.equal(stage.fluxLoops.visible, id!=='shaded');
+      }
+      // Check every vertex using the final projection matrix, independently
+      // of the camera's sampling strategy. Markers and ground are excluded.
+      const vp = new T.Matrix4().multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse);
+      let maxX=0, maxY=0, maxZ=0, vertices=0;
+      for (const part of stage.parts) part.g.traverseVisible(o=>{
+        if (!o.isMesh || o.parent.userData.flow) return;
+        transform.multiplyMatrices(vp,o.matrixWorld);
+        const attr=o.geometry.attributes.position;
+        for(let i=0;i<attr.count;i++){
+          projected.fromBufferAttribute(attr,i).applyMatrix4(transform);
+          maxX=Math.max(maxX,Math.abs(projected.x));
+          maxY=Math.max(maxY,Math.abs(projected.y));
+          maxZ=Math.max(maxZ,Math.abs(projected.z));
+          vertices++;
+        }
+      });
+      assert.ok(vertices>1000 && maxX<1 && maxY<1 && maxZ<1,
+        `${id} ${mode}/${view} ${width} clipped at ${maxX},${maxY},${maxZ}`);
+      frames++;
+    }
+  }
+}
+stage.clear();
+console.log('PASS:', frames, 'motor views fit desktop and narrow frusta, with no idle renders.');

@@ -10,6 +10,7 @@ EVENTS = {
     'catalog': '', 'motor-lab': '', 'stock-market-lab': 'sm:theme',
     'desalination-lab': 'dl:theme', 'fusion-lab': 'fl:theme', 'distillation-lab': 'distl:theme',
 }
+MODELS = {'motor-lab', 'desalination-lab', 'distillation-lab'}
 WORKBENCH = {'stock-market-lab', 'desalination-lab', 'distillation-lab'}
 LIGHT, DARK = '#f4f7f8', '#10151b'
 
@@ -56,6 +57,8 @@ def lab_navigation(slug, links, icon):
 def embed_experience(html: str, slug: str) -> str:
     boot = script('theme.js', f' data-light="{LIGHT}" data-dark="{DARK}" data-event="{EVENTS[slug]}"')
     styles = asset('lab-shell.css')
+    if slug in MODELS:
+        styles += '\n' + asset('model-labels.css')
     if slug in WORKBENCH:
         styles += '\n' + asset('workbench.css')
     if slug in {'desalination-lab', 'distillation-lab'}:
@@ -73,11 +76,14 @@ def embed_experience(html: str, slug: str) -> str:
         if len(nav) != 1:
             raise ValueError(f'{slug}: expected one LAB_NAV block')
         header, directory = lab_navigation(slug, nav[0], icon)
+        controls = script('lab-shell.js', f' data-project="{slug}"')
+        if slug in MODELS:
+            controls += '\n' + script('model-labels.js')
         replacements.update({
             '<!-- SITE_ICON -->': f'<link rel="icon" type="image/svg+xml" href="{icon}">',
             '<!-- LAB_NAV -->' + nav[0] + '<!-- /LAB_NAV -->': header.rstrip(),
             '<!-- LAB_DIRECTORY -->': directory,
-            '<!-- LAB_CONTROLS -->': script('lab-shell.js', f' data-project="{slug}"'),
+            '<!-- LAB_CONTROLS -->': controls,
         })
     for token, value in replacements.items():
         if html.count(token) != 1:
