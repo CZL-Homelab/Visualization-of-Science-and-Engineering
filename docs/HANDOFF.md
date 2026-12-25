@@ -6,9 +6,9 @@
 
 - 正式上游为 [CZL-Homelab/Visualization-of-Science-and-Engineering](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering)。`feat/lab-visuals-and-3d` 从 `main` 的 `c6009c1` 分出。上一次功能交付见 [PR #10](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/10) 和 [Pages 工作流修复后的部署](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/runs/46915679983)。
 - 用户授权检查、自动审核、PR、合并和发布到组织 GitHub Pages。只使用组织仓库，不改组织权限、保护规则或个人仓库。
-- **合并前快照**。实现已提交到 `59d758d`，本地验证通过。本文随功能分支提交，推送、审核、CI、合并与上线结果请按[本分支 PR](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pulls?q=is%3Apr+head%3Afeat%2Flab-visuals-and-3d)、[Pages 运行](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/workflows/pages.yml) 和[线上目录](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/)核对。上轮部署结果只适用于上轮版本。
+- **合并前快照**。[PR #11](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/11) 已由 `feat/lab-visuals-and-3d` 提交到 `main`，首版 `f48013b` 已完成作者侧自动复核。初次 CodeQL 报告涉及四份离线引擎的对象标识、导入提示和聚变讲解计时，已在 `ff7479e` 修复并通过本地检查。后续检查与合并状态见该 PR，发布状态见 [Pages 运行](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/workflows/pages.yml) 与[线上目录](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/)。
 
-The user authorized checks, automated review, a PR, merge and deployment to organization Pages. The feature branch starts at `c6009c1`. This is a **pre-merge snapshot** for the implementation through `59d758d`. Local validation passed. Use the branch PR, Pages run and live site linked above to verify publication of the merge commit. Keep repository permissions and branch protection intact.
+The user authorized checks, automated review, a PR, merge and deployment to organization Pages. PR #11 starts at `c6009c1`. This **pre-merge snapshot** covers the author-side review of `f48013b` and local verification of the CodeQL fixes in `ff7479e`. Check the PR and Pages run above for the latest revision, merge and publication. Repository permissions and branch protection remain unchanged.
 
 ## 实现 / Changes
 
@@ -21,14 +21,15 @@ The user authorized checks, automated review, a PR, merge and deployment to orga
 | `853c470` | 首页环面结、检索、深链、实景预览、浏览器验证。 / Torus knots, search, direct routes, rendered previews and browser checks. |
 | `d2f69ac` | 三维离线文件内嵌 Three.js 许可全文。 / Embedded license in standalone 3D labs. |
 | `59d758d` | 电机无 WebGL 时的轴向图、双机工作点和 60° 换相边界。 / Axial fallback, paired readings and commutation boundaries. |
+| `ff7479e` | 内嵌引擎用浏览器生成对象标识，文件名按文本显示，聚变以正文计时。 / Web Crypto for embedded UUIDs, text-only import messages and timing based on displayed text. |
 
 ## 验证与限制 / Verification and limits
 
-- 从 `git archive` 导出的干净源码重建全部五份 HTML，逐字节核对已提交文件。通过 JS 语法、各项目 `tests/check*.cjs`、`scripts/check-theme.cjs`、`scripts/check-knot.cjs`、`scripts/check_site.py` 及 `scripts/check-browser.cjs`。五个实验室分别断网下载并重开两轮。
+- 从 `git archive` 导出的干净源码重建全部五份 HTML，逐字节核对已提交文件。通过 JS 语法、各项目 `tests/check*.cjs`、`scripts/check-theme.cjs`、`scripts/check-knot.cjs`、`scripts/check_site.py` 及 `scripts/check-browser.cjs`。五个实验室分别断网下载并重开两轮。股票与精馏另测带特殊字符的 CSV 文件名、导入切换、清除与报错。
 - 本轮开发逐幕检查了电机 48 幕与 4 × 6 幕对比、股票 66 幕、海水淡化 29 幕、聚变 42 幕、精馏 79 幕。覆盖桌面、390px、深浅主题、手动接管、减少动态效果、目录往返和无 WebGL 回退。测试使用 Chrome 软件绘制与模拟视口，未覆盖实体手机、全部 GPU、其他浏览器或语音包。
 - 对模型边界的说明保留在各项目 README。ITER 与概念电站分开。仿星器、流动和塔内件属于示意。精馏保留 Aspen Plus V15 对照数据与纯讲解模式。股票采用原有规则核对日期与模拟数据。
 
-A clean archive rebuilt all five committed HTML files byte for byte. Syntax, all lab tests, shared theme, knot geometry, site and browser checks passed. Each offline download was reopened twice. Scene reviews during development covered the counts above, desktop and phone layouts, both themes, reduced motion, navigation and unavailable WebGL. Chrome software rendering and emulated viewports do not cover physical phones, every GPU, other browsers or installed voices.
+A clean archive rebuilt all five committed HTML files byte for byte. Syntax, all lab tests, shared theme, knot geometry, site and browser checks passed. Each offline download was reopened twice. Import tests cover literal CSV file names, switching data, clearing and error messages. Scene reviews during development covered the counts above, desktop and phone layouts, both themes, reduced motion, navigation and unavailable WebGL. Chrome software rendering and emulated viewports do not cover physical phones, every GPU, other browsers or installed voices.
 
 Preserve the teaching limits in the lab READMEs. ITER is separate from the conceptual power plant. The stellarator, fluid paths and internals are illustrative. Keep Distillation's Aspen Plus V15 references and explanation-only format, and Stock's original rule date and simulated-data labels.
 

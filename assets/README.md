@@ -9,6 +9,8 @@
 - README 与站点使用同一标识；目录以相对路径引用，所有实验室构建时内嵌为 data URI，以保持单文件离线运行。
 - `theme.js`：首次绘制前和运行时的唯一主题控制器，处理系统默认、手动持久化、恢复自动、旧键迁移及跨页面同步。
 - `entry.js` / `entry.css`：目录及各 Lab 的有限入场、跳过、回放、减少动态效果和页脚恢复系统主题入口。通过 `scripts/shared_experience.py` 内嵌；不改为运行时远程资源。
+- `scripts/shared_experience.py` 构建时仅替换固定版本 Three.js 中 UUID 的随机字来源，使用浏览器 `crypto.getRandomValues` 并附带 MIT 许可全文。原始库保持不变，升级时复核 `three_for_browser` 及离线浏览器检查。
+
 - 原始图形使用仓库 MIT 许可。可以复制 SVG 作为其他演示或文档的标识，但请保持长宽比和小尺寸下的可读性。
 - GitHub 仓库没有独立头像上传功能。本标识通过 README 识别项目；它不代表更改 CZL-Homelab 的组织头像。
 
@@ -21,5 +23,7 @@
 - The README and website share this identity. The directory references it relatively; all labs embed it as a data URI to preserve standalone offline operation.
 - `theme.js` is the shared pre-paint/runtime controller for system defaults, manual persistence, automatic reset, legacy migration and same-origin synchronization.
 - `entry.js` / `entry.css` implement the finite catalog/lab entrance, skip/replay, reduced motion and footer system-theme control. `scripts/shared_experience.py` embeds these assets for offline use.
+- At build time `scripts/shared_experience.py` switches only the pinned Three.js UUID random source to `crypto.getRandomValues` and embeds the full MIT license. The vendor files stay intact. Review `three_for_browser` and rerun the offline browser checks on library upgrades.
+
 - Original graphics use the repository's MIT license. Reuse the SVG in related demonstrations or documentation while preserving its aspect ratio and small-size readability.
 - GitHub does not provide a separate repository-avatar upload setting. This emblem identifies the project in its README and website; it does not change the CZL-Homelab organization avatar.

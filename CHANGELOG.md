@@ -9,7 +9,7 @@
 - 海水淡化细化活塞、卷式膜和整厂水路。压力不足时同步停止产水并更新 2D、3D 与出口读数。精馏 H 增加筛板、浮阀和填料三维视图，与操作区共用负荷和工况。
 - 聚变改进偏滤器、人物比例和镜头取景。概念电站区分各回路并可单独追踪流向，微观反应支持静态分步。ITER 保持独立的实验装置定位。
 - 股票实验室增加可选档的五档累计深度与键盘操作。修复 K 线手柄重合、讲解状态和导入来源切换，核对 66 幕内容。
-- 新增目录几何、视角、离线浏览器与无 WebGL 检查。四个三维实验室随单文件内嵌完整 Three.js MIT 许可。
+- 新增目录几何、视角、离线浏览器与无 WebGL 检查。四个三维实验室随单文件内嵌完整 Three.js MIT 许可，并用 Web Crypto 生成对象标识。股票和精馏按原文显示导入文件名。
 
 ### Catalog and five labs
 
@@ -18,7 +18,7 @@
 - Desalination exposes the piston, wound membrane and plant streams. The no-product condition now agrees across outlets, 2D and 3D. Distillation H links sieve trays, valves and packing to the operating window.
 - Fusion improves the divertor, scale reference, camera fit and paused reaction steps. Trace separate loops in a conceptual power plant, distinct from ITER.
 - Stock adds selectable cumulative depth. The 66 scenes include fixes for coincident OHLC handles, tour state and imported data labels.
-- Geometry and offline browser checks exercise camera fits, navigation and fallback without WebGL. Standalone 3D labs include the full Three.js MIT license.
+- Geometry and offline browser checks exercise camera fits, navigation and fallback without WebGL. Standalone 3D labs include the full Three.js MIT license and use Web Crypto for object IDs. Stock and Distillation display imported filenames literally.
 
 ## 2026-12-02 · 新增 Distillation Lab 精馏原理实验室与 Pages 工作流升级
 
