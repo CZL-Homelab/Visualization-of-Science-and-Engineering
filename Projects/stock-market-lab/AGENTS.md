@@ -51,6 +51,8 @@
 - 声称布局可用之前，必须在两种主题下检查 1920×1080、1366×768 和 390×844。
 - 教学反馈绝不使用 `alert`/`confirm`；改用内联提示或应用 toast。
 
+- 保留 B1 手柄与数值框的 0.1 元步长、聚焦状态和价格重合时的独立操作。D1 用 `core.cumulativeDepth` 按买卖两侧各自最优价起算，价差区不成交。切换模拟与导入数据时核对来源标记。
+
 ### 主题与导航
 
 - 共享主题键为 `czl-lab-theme`。构建时在首次绘制前的 THEME_BOOT 内联 assets/theme.js。
@@ -75,8 +77,7 @@ git diff --check
 - `tests/check-finance.cjs` 用已知数值断言金融不变量（MA5 = 11.4、IPO 摊薄、费用、
   2× 杠杆亏损、维持比例、订单优先级……）。新增公式时同步新增测试。
 - `tests/check-build.cjs` 断言生成的页面没有远程资源、十个模块全部注册、必需锚点存在。
-- 浏览器检查：`node work/shot.js <url> <w> <h> <out.png> "<js>"` 打印控制台错误并
-  保存截图。对每个场景以及至少一个移动端尺寸都要使用它。“没有报错”但画布空白的页面仍然是坏的——必须查看图片。
+- 站点构建后在根目录运行 `node scripts/check-browser.cjs`。逐幕检查桌面和移动端截图，确认图表实际绘制。若本地保留了被 Git 忽略的 `work/shot.js`，可使用 `node work/shot.js <url> <w> <h> <out.png> "<js>"` 捕获画面和控制台错误。
 - CI 是 `.github/workflows/stock-market-lab.yml`；Pages 工作流在 `scripts/build_site.py` 之前构建本项目。两者都必须保持绿色。
 
 ### Git 与评审
@@ -145,6 +146,8 @@ no chart at all.
 - Check 1920×1080, 1366×768 and 390×844 in both themes before claiming a layout works.
 - Never use `alert`/`confirm` for teaching feedback; use inline notes or the app toast.
 
+- Preserve the B1 editor’s 0.1 price step, focus and individual handles at equal prices. D1 uses `core.cumulativeDepth` starting at the best quote on each side, with a gap between bid and ask. Check source labels when switching between imported and simulated data.
+
 ### Theme and navigation
 
 - The shared theme key is `czl-lab-theme`. the build embeds assets/theme.js at THEME_BOOT before first paint.
@@ -175,9 +178,7 @@ git diff --check
   fees, 2× leverage loss, maintenance ratio, order priority, …). Add a test when you add a formula.
 - `tests/check-build.cjs` asserts the generated page has no remote resources, all ten modules are
   registered, and the required anchors exist.
-- Browser checks: `node work/shot.js <url> <w> <h> <out.png> "<js>"` prints console errors and
-  saves a screenshot. Use it for each scene and at least one mobile size. A page that “has no
-  errors” but renders a blank canvas is still broken — inspect the image.
+- Run `node scripts/check-browser.cjs` at the root after building the site. Inspect desktop and mobile screenshots for every scene and check chart content. If available, the Git-ignored local helper `node work/shot.js <url> <w> <h> <out.png> "<js>"` captures screenshots and console errors.
 - CI is `.github/workflows/stock-market-lab.yml`; the Pages workflow builds this project before
   `scripts/build_site.py`. Both must stay green.
 

@@ -10,6 +10,8 @@
 - 讲解、提示中引用的数字（级数、温度、组成、比值）必须是模型实际算出的值；改默认值或模型后重新核对。示意部分（操作窗口、成本曲线、原油 TBP、动画）在页面和 README 中标注“示意”；能与 Aspen 对照的数字，直接给出对照而不是免责声明。区分理论级与实际塔板、Murphree 与全塔效率、Rmin 与操作回流比、恒沸物与化合物。
 - 自动讲解在手动操作、页面隐藏和最后一幕时暂停，导演不得覆盖手动状态；Canvas 动画在离开视口、页面隐藏和减少动态效果时停止。检查 1440×900 与 390×844 的深浅主题。
 - 主题与入场来自仓库公共的 `assets/theme.js`、`entry.js`、`entry.css`，由 `scripts/shared_experience.py` 内嵌（配置键 `distillation-lab`，事件 `distl:theme`）；`app.js` 只调用 `CZLLabTheme.mount()`，不再自写存储或按钮逻辑。页脚前目录列出 `site/projects.json` 中的全部实验室并标记当前页，新增实验室时同步所有目录。
+- 模块 H 的 `src/internals-3d.js` 与二维图共用操作状态。保留 `../desalination-lab/vendor/` 的本地 Three.js 与许可。检查筛板、浮阀和填料切换，低气速漏液、高气速夹带和液泛，以及无 WebGL 时的二维回退。
+
 - 验证：`node tests/check-thermo.cjs`、`node tests/check-build.cjs`，对 `src/*.js`、`src/modules/*.js` 执行 `node --check`；仓库根目录运行 `python3 scripts/check_site.py` 与 `git diff --check`。
 
 ## English
@@ -68,6 +70,8 @@ constant teaches the wrong thing with great confidence.
 - Header `Lab Projects` link to `../index.html#projects`; the pre-footer `.lab-directory` lists all
   labs and marks this one; `tests/check-build.cjs` checks it against `site/projects.json`. When a lab
   is added, update this directory, the other labs' directories and `site/projects.json`.
+
+Module H uses `src/internals-3d.js` with the same operating state as its 2D view. Keep the local Three.js and license in `../desalination-lab/vendor/`. Verify tray, valve and packing changes, weeping, entrainment, flooding and fallback without WebGL.
 
 ### Build and verification
 

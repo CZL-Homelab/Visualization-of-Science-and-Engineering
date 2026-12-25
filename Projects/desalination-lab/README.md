@@ -46,7 +46,7 @@ python -m http.server 8766 --bind 127.0.0.1   # 在此项目目录运行时，�
 
 ## 主题与导航
 
-遵循仓库全站约定：`czl-lab-theme`、首次绘制前 `data-theme`、可读主题按钮与 `aria-pressed`、顶栏 `Lab Projects` 返回入口、页脚前实验室目录（四个实验室、标记当前页）。深浅色与 390px 窄屏均已检查。
+遵循仓库全站约定：`czl-lab-theme`、首次绘制前 `data-theme`、可读主题按钮与 `aria-pressed`、顶栏 `Lab Projects` 返回入口、页脚前实验室目录（五个实验室、标记当前页）。深浅色与 390px 窄屏均已检查。
 
 ## English
 
@@ -56,11 +56,17 @@ Read [AGENTS.md](AGENTS.md) and the [current handoff](../../docs/HANDOFF.md) bef
 
 ## 3D 交互 / 3D controls
 
-B/C/G 默认进入 3D，保留 2D 剖面切换。拖动或用方向键旋转，滚轮、加减键或按钮缩放；可暂停流动、复位镜头，RO 支持外壳/剖切切换。减少动态效果偏好默认暂停流动；模型参数和读数仍可操作。切换模块时释放 GPU 几何、材质与纹理；WebGL 不可用时可切回 2D。
+[直接打开卷式膜](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/desalination-lab/index.html#module-C)。B、C、G 默认进入 3D。用按钮切换 2D 和 3D，拖动或按方向键旋转。点选画布后可滚轮缩放，也可双指缩放或用加减键。支持镜头预设、标注、暂停流动、放大查看与 Home 复位。手机上的参数控件移到模型附近。减少动态效果时默认暂停。WebGL 不可用时自动显示 2D，退出模块时释放图形资源。
+
+B 的加压活塞在盐水侧，可对照压力与渗透压看净流向。C 把进水流道、卷绕膜片、穿孔集水管与浓水出口分开显示。G 沿取水、预处理、加压、并联膜组、再矿化和排放画出水路。
+
+单段 RO 先按目标回收率计算物料衡算 `bal`。若该工况的净驱动压不为正，`outlet` 的产水量为零，产水浓度无定义，浓水流量与浓度等于进水。程序未另求较低压力下实际可达的部分回收率。
 
 卷式 RO 以卷绕膜片、进水流道和中心集水管表示，不采用螺旋管替代膜。结构参考 [DuPont FilmTec 技术手册 §1.7](https://www.dupont.com/content/dam/water/amer/us/en/water/public/documents/en/RO-NF-FilmTec-Manual-45-D01504-en.pdf)（核对 2026-11-13）；层间距、水路和设备尺寸有意放大。压力作用在盐水侧，滑块米数是等效淡水柱压头；未模拟真实自由液面演化。整厂粒子沿管线流动，浓盐水支线独立接至扩散器；不计算排海羽流或环评结果。
 
-B/C/G open in 3D with a 2D alternative. Drag or use arrow keys to orbit, scroll or use +/- to zoom, pause flow, reset the camera, and toggle the RO shell/cutaway. Reduced motion starts paused; state changes still update the model. GPU resources are released when switching modules. A WebGL fallback retains access to 2D views.
+B, C and G open in 3D with a 2D fallback. Inspect the piston on the saline side, the wound membrane and perforated collector, or the plant from intake to conditioning and outfall. Use drag or arrow keys to orbit, pinch or +/− to zoom, Home to reset, and the toolbar to change camera, labels, motion or size. Reduced motion starts paused. On narrow screens the same controls move alongside the model. If WebGL is unavailable, the bench selects 2D.
+
+`bal` holds the requested single-stage RO balance. When net driving pressure at that point is non-positive, `outlet` reports zero permeate, no product salinity and the original feed flow and salinity at the concentrate outlet. This teaching approximation does not calculate a lower achievable recovery.
 
 The RO geometry uses wound membrane sheets and a separate collection tube, informed by the DuPont manual linked above (checked 2026-11-13). Spacing, paths and equipment are exaggerated teaching illustrations. Pressure acts on the saline side; metres denote an equivalent freshwater pressure head, not simulated liquid-level evolution. Plant particles follow connected pipes to a separate brine diffuser; no plume or environmental impact is calculated. Run `node tests/check-scenes.cjs` to verify lesson patches drive the live 3D state.
 
