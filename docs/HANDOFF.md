@@ -6,9 +6,13 @@
 
 - 正式上游为 [CZL-Homelab/Visualization-of-Science-and-Engineering](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering)。`feat/lab-visuals-and-3d` 从 `main` 的 `c6009c1` 分出。上一次功能交付见 [PR #10](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/10) 和 [Pages 工作流修复后的部署](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/runs/46915679983)。
 - 用户授权检查、自动审核、PR、合并和发布到组织 GitHub Pages。只使用组织仓库，不改组织权限、保护规则或个人仓库。
-- **合并前快照**。[PR #11](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/11) 已由 `feat/lab-visuals-and-3d` 提交到 `main`，首版 `f48013b` 已完成作者侧自动复核。初次 CodeQL 报告涉及四份离线引擎的对象标识、导入提示和聚变讲解计时，已在 `ff7479e` 修复并通过本地检查。后续检查与合并状态见该 PR，发布状态见 [Pages 运行](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/workflows/pages.yml) 与[线上目录](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/)。
+- **已合并并上线**。[PR #11](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/11) 的最终提交 `9ed87ee` 通过作者侧自动复核和 15 项 GitHub 检查。合并提交 [`1a05d0f`](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/commit/1a05d0fe3ad2ff2d19686bb1a1af7a83adeedac1) 已由 [Pages 工作流](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/runs/51726160872) 发布到[正式站点](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/)。
+- 2026-12-25 04:43 UTC，JavaScript/TypeScript、Python 和 Actions 对该合并提交的 CodeQL 扫描结果均为 0。逐项核对[主分支告警](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/security/code-scanning?query=is%3Aopen+branch%3Amain)，原 `#1–#45` 均由 GitHub 标记为 `fixed`，无手动忽略。PR 首次扫描的 50 条告警单独统计，也已修复。
+- 对照本地构建核验目录与五个实验室的目录地址、显式 `index.html` 及 24 项资源。36 个响应全部为 HTTP 200，内容逐字节一致。线上 Chrome 验证覆盖 1366 × 768 和 390 × 844 下的检索、主题、直达、实验操作和返回目录。五页均从线上加载后断网下载、重开两轮。
 
-The user authorized checks, automated review, a PR, merge and deployment to organization Pages. PR #11 starts at `c6009c1`. This **pre-merge snapshot** covers the author-side review of `f48013b` and local verification of the CodeQL fixes in `ff7479e`. Check the PR and Pages run above for the latest revision, merge and publication. Repository permissions and branch protection remain unchanged.
+The user authorized checks, automated review, a PR, merge and deployment to organization Pages. PR #11 started at `c6009c1`. Its final head `9ed87ee` passed an author-side automated review and 15 GitHub checks. Pages published merge commit `1a05d0f`. Permissions and branch protection were unchanged.
+
+As of 04:43 UTC on 2026-12-25, all three CodeQL analyses of the merge commit reported zero findings. GitHub marked each of the 45 original main-branch alerts as fixed, with no dismissals. The first PR scan counted 50 alerts separately, all fixed. The six directory URLs, their explicit `index.html` pages and 24 assets returned HTTP 200 and matched the local build byte for byte. Live Chrome checks covered search, themes, direct navigation, lab controls and return links at both viewport sizes above. Each live lab was then downloaded and reopened twice while offline.
 
 ## 实现 / Changes
 
@@ -36,6 +40,6 @@ Preserve the teaching limits in the lab READMEs. ITER is separate from the conce
 ## 维护与复核 / Maintenance
 
 - `site/projects.json` 生成首页和各 Lab 互链，清单或公共输入变化后重建受影响页面。精馏复用海水淡化的 `vendor/three.min.js` 和许可。按需运行 `node scripts/render-previews.cjs` 更新目录图。临时截图不发布。
-- 本地无已知阻塞。发布时检查 PR 最新提交的 CI 与审核、`main` 对应 Pages 部署、根目录和五条路由的内容与直达入口。Pages 采用分开的 `build` 与 `deploy` 任务。后续开发从最新 `main` 开新分支。
+- 本次发布无已知阻塞。后续开发从最新 `main` 开新分支。Pages 采用分开的 `build` 与 `deploy` 任务。只更新本交接和更新记录不会触发站点重新部署。
 
-Rebuild all affected labs after registry or shared changes. Distillation embeds Desalination’s local Three.js and license. Regenerate previews only when needed. No known local blockers. Verify the current PR revision, CI and review, then the separate Pages build and deploy jobs for the merge commit. Check the catalog, five routes and direct experiments. Start new work from the latest `main`.
+Rebuild all affected labs after registry or shared changes. Distillation embeds Desalination’s local Three.js and license. Regenerate previews only when needed. No known release blockers remain. Start new work from the latest `main`. Pages has separate build and deploy jobs. Changes limited to this handoff and the changelog do not trigger a redeployment.
