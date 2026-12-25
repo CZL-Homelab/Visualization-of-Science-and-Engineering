@@ -26,6 +26,7 @@ class Links(HTMLParser):
         self.highlights = []
         self.previews = []
         self.projects = []
+        self.exhibits = []
     def handle_starttag(self, tag, attrs):
         data = dict(attrs)
         classes = data.get('class', '').split()
@@ -38,6 +39,10 @@ class Links(HTMLParser):
             self.highlights.append(data['href'])
         if tag == 'a' and 'project-art' in classes:
             self.projects.append(data['href'])
+        if 'data-exhibit' in data:
+            self.exhibits.append((data['data-exhibit'], data.get('data-href')))
+            if 'data-href' in data:
+                self.urls.append(data['data-href'])
         if tag == 'img':
             self.previews.append(data['src'])
         if tag in ('link', 'script', 'img'):
@@ -78,12 +83,16 @@ for page in OUT.rglob('*.html'):
         assert 'downloadPage' not in parser.ids
         assert parser.projects == [p['slug'] + '/index.html' for p in projects]
         assert parser.highlights == [p['slug'] + '/index.html#' + p['highlight']['anchor'] for p in projects]
+        expected_exhibits = [('knot', None)]
         for project in projects:
+            anchor = project['showcase'].get('anchor', project['highlight']['anchor'])
+            expected_exhibits.append((project['slug'], project['slug'] + '/index.html#' + anchor))
             preview = project['preview']
             assert parser.previews.count(preview) == 1 and project['previewAlt'].strip(), preview
             if preview.endswith('.webp'):
                 image = (OUT / preview).read_bytes()
                 assert image[:4] == b'RIFF' and image[8:12] == b'WEBP', preview
+        assert parser.exhibits == expected_exhibits, parser.exhibits
     if page.parent.name in slugs:
         assert {'downloadPage', 'lab', 'labDirectoryTitle'} <= parser.ids, page
         assert embedded_icon in text, f'{page}: embedded logo is stale'

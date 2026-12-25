@@ -34,7 +34,7 @@ git switch -c feat/describe-your-change origin/main
 - 主题与导航是共享约定：使用 `czl-lab-theme`，默认跟随系统，保留顶栏返回入口与页脚前实验室目录；新增 Lab 时更新所有实验室目录和 `site/projects.json`，以清单为准。
 - UI 变化检查深浅主题、焦点、`aria-pressed`、桌面与 390px 窄屏；3D 还须检查可见性、标签、流向、暂停、手动控制和减少动态效果。提供可复查的截图或录屏，临时截图不进入发布内容。
 - 保持单文件离线交付、科学模型边界和素材许可。新的科学断言提供原厂资料、官方技术文档或论文来源，动画不能冒充工程仿真。
-- 新项目放在 `Projects/<slug>/`，补齐双语 README、AGENTS、构建与检查说明、教学边界和许可。登记项目清单与预览图，更新根文档、所有 Lab 目录及 CI/Pages；额外运行资源必须显式加入打包逻辑。
+- 新项目放在 `Projects/<slug>/`，补齐双语 README、AGENTS、构建与检查说明、教学边界和许可。登记项目清单、预览图和 `showcase`，按[橱窗说明](site/README.md)添加 `site/exhibits/<slug>.js`，更新根文档、所有 Lab 目录及 CI/Pages；额外运行资源必须显式加入打包逻辑。
 
 ### 跨实验室检查
 
@@ -42,7 +42,7 @@ git switch -c feat/describe-your-change origin/main
 
 ```sh
 for lab in Projects/*/build.py; do python "$lab" || exit 1; done
-for file in assets/*.js site/*.js scripts/*.cjs; do node --check "$file" || exit 1; done
+for file in assets/*.js site/*.js site/exhibits/*.js scripts/*.cjs; do node --check "$file" || exit 1; done
 node scripts/check-theme.cjs
 node scripts/check-knot.cjs
 python scripts/check_site.py
@@ -82,7 +82,7 @@ Contributors without organization write access may use a working branch in the u
 
 Every lab edits `Projects/<slug>/src/`, build with `python build.py` in that project, and commit generated `index.html` with source. No npm or third-party Python installation is needed. Check all source scripts with `node --check`, including module scripts where present, then run the exact project tests listed in the table above. For shared theme/entrance changes, edit assets/theme.js, entry.js and entry.css (inlined by scripts/shared_experience.py), run `node scripts/check-theme.cjs` plus shared-script syntax checks, rebuild affected labs and check the catalog/all labs in both themes at desktop/390px, skip/replay, reduced motion and reopened offline downloads. Check logo legibility at 16/24/32px. From the repository root run `python scripts/check_site.py` for routes, relative resources and every lab directory, and `git diff --check`. Documentation-only work requires relevant link, path and command checks rather than unrelated model/UI reruns.
 
-Preserve offline packaging, scientific boundaries and attribution. Reference primary sources for new scientific claims. Check UI in both themes at desktop and 390px; check 3D visibility, annotations, flow direction, pause, manual control and reduced motion. Keep review screenshots outside deployment. A new project needs bilingual README/AGENTS, build/test/model/license guidance, registry and preview entries, every lab directory, relevant root documentation and CI/Pages integration. Extend packaging explicitly for additional runtime resources.
+Preserve offline packaging, scientific boundaries and attribution. Reference primary sources for new scientific claims. Check UI in both themes at desktop and 390px; check 3D visibility, annotations, flow direction, pause, manual control and reduced motion. Keep review screenshots outside deployment. A new project needs bilingual README/AGENTS, build/test/model/license guidance, registry and preview entries, `showcase` metadata and a [3D exhibit](site/README.md) in `site/exhibits/<slug>.js`, every lab directory, relevant root documentation and CI/Pages integration. Extend packaging explicitly for additional runtime resources.
 
 ### Shared interface checks
 

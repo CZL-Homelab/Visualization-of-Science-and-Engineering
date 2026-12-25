@@ -19,7 +19,11 @@
       "anchor": "lab"
     },
     "topic": "物理与能源",
-    "keywords": "转子 定子 换向器 同步 异步 直流 交流 罩极 步进 BLDC rotor stator torque 电机 零件 磁通 磁力线 换相 电枢 有刷 无刷 brushless DC AC PMSM capacitor induction"
+    "keywords": "转子 定子 换向器 同步 异步 直流 交流 罩极 步进 BLDC rotor stator torque 电机 零件 磁通 磁力线 换相 电枢 有刷 无刷 brushless DC AC PMSM capacitor induction",
+    "showcase": {
+      "name": "无刷电机剖面",
+      "english": "BLDC MOTOR"
+    }
   },
   {
     "slug": "stock-market-lab",
@@ -41,7 +45,12 @@
       "anchor": "module-D"
     },
     "topic": "金融市场",
-    "keywords": "K线 盘口 五档深度 撮合 费用 指数 杠杆 ETF 平均线 depth 订单簿 A股 美股 交易 估值 收益 市值 资金流 复利 成交量 价格 市场 制度 同步对比 order book bid ask OHLC MA RSI MACD IPO kline"
+    "keywords": "K线 盘口 五档深度 撮合 费用 指数 杠杆 ETF 平均线 depth 订单簿 A股 美股 交易 估值 收益 市值 资金流 复利 成交量 价格 市场 制度 同步对比 order book bid ask OHLC MA RSI MACD IPO kline",
+    "showcase": {
+      "name": "模拟 K 线",
+      "english": "CANDLESTICKS",
+      "anchor": "module-B"
+    }
   },
   {
     "slug": "desalination-lab",
@@ -63,7 +72,11 @@
       "anchor": "module-C"
     },
     "topic": "化工与水处理",
-    "keywords": "膜组件 反渗透 渗透压 回收率 闪蒸 RO MSF osmotic pressure 淡化 膜元件 浓盐水 膜污染 能耗 盐度 螺旋卷式膜 产水 净水 reverse osmosis seawater"
+    "keywords": "膜组件 反渗透 渗透压 回收率 闪蒸 RO MSF osmotic pressure 淡化 膜元件 浓盐水 膜污染 能耗 盐度 螺旋卷式膜 产水 净水 reverse osmosis seawater",
+    "showcase": {
+      "name": "卷式反渗透膜",
+      "english": "RO MEMBRANE"
+    }
   },
   {
     "slug": "fusion-lab",
@@ -85,7 +98,11 @@
       "anchor": "c1"
     },
     "topic": "物理与能源",
-    "keywords": "聚变 托卡马克 仿星器 磁体 等离子体 氚 热量 电站 ITER tokamak stellarator 磁约束 放电 偏滤器 磁力线 线圈 氘 辐射 热力学 供电 氚燃料循环 coil plasma divertor"
+    "keywords": "聚变 托卡马克 仿星器 磁体 等离子体 氚 热量 电站 ITER tokamak stellarator 磁约束 放电 偏滤器 磁力线 线圈 氘 辐射 热力学 供电 氚燃料循环 coil plasma divertor",
+    "showcase": {
+      "name": "托卡马克",
+      "english": "TOKAMAK"
+    }
   },
   {
     "slug": "distillation-lab",
@@ -107,6 +124,10 @@
       "anchor": "module-H"
     },
     "topic": "化工与水处理",
-    "keywords": "塔板 填料 传质 原油 蒸馏 精馏塔 汽液 泛塔 塔内件 tray column packing 汽液平衡 气液平衡 串级 闪蒸 回流比 分离效率 Aspen Plus McCabe Thiele NRTL VLE"
+    "keywords": "塔板 填料 传质 原油 蒸馏 精馏塔 汽液 泛塔 塔内件 tray column packing 汽液平衡 气液平衡 串级 闪蒸 回流比 分离效率 Aspen Plus McCabe Thiele NRTL VLE",
+    "showcase": {
+      "name": "筛板精馏塔",
+      "english": "TRAY COLUMN"
+    }
   }
 ]

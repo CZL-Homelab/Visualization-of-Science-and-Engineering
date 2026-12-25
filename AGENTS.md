@@ -52,6 +52,8 @@
 
 - 更新内嵌 Three.js 时核对 `scripts/shared_experience.py` 中的 `three_for_browser`、许可和离线检查。导入文件名、字段、错误提示通过文本节点显示。
 
+- 首页橱窗保留环面结作为首件，随后为 `site/projects.json` 的每个项目各展示一件可旋转的三维模型。新增项目时填写 `showcase`，提供 `site/exhibits/<slug>.js`，二维项目也要把代表性内容立体化。按 `site/README.md` 核对直达链接、自动与手动切换、减少动态效果和无 WebGL 投影。不要写死展品总数。
+
 ## 文档与交接也是交付内容
 
 - 不以“代码已经完成”作为任务完成标准。每次修改都要检查受影响的说明和指南，并在同一任务、同一 PR 中同步更新；不能把文档留待用户提醒。
@@ -121,3 +123,5 @@ These instructions cover the entire repository. Start with the root README, CONT
 - For catalog, shared interface or rendering changes, rebuild and run `python3 scripts/check_site.py`, `node scripts/check-knot.cjs` and `node scripts/check-browser.cjs`. Set `CHROME` for an alternative Chrome executable. Verify actual output with and without WebGL, plus deep links, keyboard control and both themes. Export and visually review catalog previews with `node scripts/render-previews.cjs` only when needed.
 
 - On Three.js upgrades, check `three_for_browser` in `scripts/shared_experience.py`, license embedding and offline tests. Render filenames, imported fields and error messages through text nodes.
+
+- Keep the torus knot first in the homepage showcase, then one rotatable 3D exhibit for every entry in `site/projects.json`. New projects must supply `showcase` metadata and `site/exhibits/<slug>.js`. Represent a 2D lab with a characteristic 3D object. Derive the count from the registry. Follow `site/README.md` to verify direct links, playback, manual switching, reduced motion and fallback without WebGL.

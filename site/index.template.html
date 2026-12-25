@@ -25,14 +25,18 @@
           <a class="catalog-button" href="https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering">浏览源码 <span aria-hidden="true">↗</span></a>
         </div>
       </div>
-      <figure class="instrument" aria-labelledby="knotName">
-        <figcaption id="knotName">环面结 <span lang="en">TORUS KNOT</span></figcaption>
+      <figure class="instrument" aria-label="三维橱窗" aria-roledescription="轮播">
+        <figcaption id="knotName" aria-live="off" aria-atomic="true"><strong>环面结</strong> <span lang="en">TORUS KNOT</span></figcaption>
         <div class="instrument-head">
+          <span class="show-count"><b id="showIndex">01</b> / {{EXHIBIT_COUNT}}</span>
+          <button type="button" id="showPlay" aria-label="暂停自动轮播">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path class="pause" d="M8 6v12m8-12v12"/><path class="play" d="m8 5 10 7-10 7z"/></svg>
+          </button>
           <button type="button" id="knotReset" aria-label="复位三维视角" title="复位视角 (Home)">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 1.5 7M4 4v6h6"/></svg>
           </button>
         </div>
-        <div id="knotView" tabindex="0" role="group" aria-label="旋转三维环面结，使用方向键或拖动，Home 键复位" aria-describedby="winding">
+        <div id="knotView" tabindex="0" role="group" aria-label="旋转三维环面结，使用方向键或拖动，Home 键复位" aria-describedby="winding" aria-keyshortcuts="PageUp PageDown Home ArrowLeft ArrowRight ArrowUp ArrowDown">
           <div class="orbits" aria-hidden="true"></div>
           <svg class="axes" viewBox="0 0 70 70" aria-hidden="true">
             <g><line x1="35" y1="35"/><text>X</text></g>
@@ -42,14 +46,22 @@
           </svg>
         </div>
         <div class="instrument-foot">
-          <div class="params" role="group" aria-label="环面结绕数 p 和 q">
-            <button type="button" aria-pressed="true" data-knot="2,3">2 ∶ 3</button>
-            <button type="button" aria-pressed="false" data-knot="2,5">2 ∶ 5</button>
-            <button type="button" aria-pressed="false" data-knot="3,5">3 ∶ 5</button>
+          <div class="show-details">
+            <div class="params" role="group" aria-label="环面结绕数 p 和 q">
+              <button type="button" aria-pressed="true" data-knot="2,3">2 ∶ 3</button>
+              <button type="button" aria-pressed="false" data-knot="2,5">2 ∶ 5</button>
+              <button type="button" aria-pressed="false" data-knot="3,5">3 ∶ 5</button>
+            </div>
+            <span id="winding" role="status">沿大环 2 圈，绕截面 3 圈</span>
+            <a id="showLink" hidden><span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
           </div>
-          <span id="winding" role="status">沿大环 2 圈，绕截面 3 圈</span>
-          <span class="rotate-hint"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15v5m0 0-3-2m3 2 3-2M7 6.5C4 7.4 2 9 2 11c0 3.4 4.5 6 10 6s10-2.6 10-6c0-2-2-3.6-5-4.5M12 3v8m-3-5 3-3 3 3"/></svg>拖动旋转</span>
+          <div class="show-nav" role="group" aria-label="切换展品">
+            <button type="button" id="showPrev" title="上一件 (Page Up)" aria-label="上一件展品"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+            <div class="show-track">{{EXHIBITS}}</div>
+            <button type="button" id="showNext" title="下一件 (Page Down)" aria-label="下一件展品"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
         </div>
+        <span class="rotate-hint"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15v5m0 0-3-2m3 2 3-2M7 6.5C4 7.4 2 9 2 11c0 3.4 4.5 6 10 6s10-2.6 10-6c0-2-2-3.6-5-4.5M12 3v8m-3-5 3-3 3 3"/></svg>拖动旋转</span>
       </figure>
     </section>
     <section id="projects" aria-labelledby="projectsTitle">
@@ -95,6 +107,16 @@
   </footer>
   <!-- LAB_CONTROLS -->
   <script>{{CATALOG_JS}}</script>
-  <script>{{KNOT_JS}}</script>
+  <script>
+  (function () {
+    'use strict';
+    {{MESH_JS}}
+    {{KNOT_JS}}
+    {{SHOWCASE_JS}}
+    mountShowcase({
+{{MODELS_JS}}
+    });
+  })();
+  </script>
 </body>
 </html>

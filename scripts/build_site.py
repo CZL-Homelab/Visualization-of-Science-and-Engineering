@@ -13,11 +13,16 @@ projects = json.loads((SITE / 'projects.json').read_text(encoding='utf-8'))
 slugs = set()
 topics = []
 cards = []
+models = []
+exhibits = [
+    '<button type="button" data-exhibit="knot" data-name="环面结" data-en="TORUS KNOT" '
+    'aria-label="展示环面结" aria-current="true" title="环面结"><span></span></button>'
+]
 OUT.mkdir(exist_ok=True)
 for i, p in enumerate(projects, 1):
     slug = p['slug']
-    if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', slug) or slug in slugs:
-        raise ValueError(f'Invalid or duplicate project slug: {slug}')
+    if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', slug) or slug in slugs or slug == 'knot':
+        raise ValueError(f'Invalid, reserved or duplicate project slug: {slug}')
     slugs.add(slug)
     source = ROOT / 'Projects' / slug / 'index.html'
     if not source.is_file():
@@ -36,6 +41,22 @@ for i, p in enumerate(projects, 1):
     search = escape(' '.join([p['title'], p['category'], topic, p['description'], p['english'],
                               p.get('keywords', ''), key['label'], p['metrics'], *p['tags']]))
     route = f'{slug}/index.html'
+    # Each project supplies a miniature under its own slug. Keep the order
+    # and links tied to the same registry as the project cards.
+    exhibit = p['showcase']
+    anchor = exhibit.get('anchor', key['anchor'])
+    if not re.fullmatch(r'[a-zA-Z0-9-]+', anchor):
+        raise ValueError(f'Invalid exhibit anchor in {slug}')
+    name, en = escape(exhibit['name']), escape(exhibit['english'])
+    if not name.strip() or not en.strip():
+        raise ValueError(f'Missing exhibit title in {slug}')
+    model = (SITE / 'exhibits' / (slug + '.js')).read_text(encoding='utf-8').strip()
+    models.append(f'    "{slug}": {model}')
+    exhibits.append(
+        f'<button type="button" data-exhibit="{slug}" data-name="{name}" data-en="{en}" '
+        f'data-lab-title="{title}" data-href="{route}#{anchor}" aria-label="展示{name}" '
+        f'title="{name}"><span></span></button>'
+    )
     cards.append(f'''<article class="project-card" data-topic="{escape(topic)}" data-search="{search}">
   <a class="project-art" href="{route}" tabindex="-1" aria-label="打开{title}">
     <img src="{escape(p['preview'])}" alt="{escape(p['previewAlt'])}" width="620" height="380" loading="lazy">
@@ -64,6 +85,11 @@ parts = {
     'FILTERS': filters,
     'CATALOG_CSS': (SITE / 'catalog.css').read_text(encoding='utf-8'),
     'CATALOG_JS': (SITE / 'catalog.js').read_text(encoding='utf-8'),
+    'EXHIBITS': '\n'.join(exhibits),
+    'EXHIBIT_COUNT': f'{len(exhibits):02d}',
+    'MODELS_JS': ',\n'.join(models),
+    'MESH_JS': (SITE / 'exhibit-mesh.js').read_text(encoding='utf-8'),
+    'SHOWCASE_JS': (SITE / 'showcase.js').read_text(encoding='utf-8'),
     'KNOT_JS': (SITE / 'knot.js').read_text(encoding='utf-8'),
 }
 page = re.sub(r'{{([A-Z_]+)}}', lambda m: parts[m[1]], template)
