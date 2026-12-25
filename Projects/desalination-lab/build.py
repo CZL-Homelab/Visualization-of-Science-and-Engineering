@@ -5,16 +5,16 @@ USB stick, opened from file:// and still run without a network connection.
 Only Python's standard library is used.
 """
 from pathlib import Path
-import base64
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from shared_experience import embed_experience
 
 ROOT = Path(__file__).resolve().parent
-REPO = ROOT.parent.parent
 
 SCRIPTS = [
     "vendor/three.min.js",
+    "../../assets/model-geometry.js",
+    "../../assets/model-view.js",
     "src/core.js",
     "src/reference.js",
     "src/simulations.js",
@@ -41,12 +41,6 @@ def read(path: Path) -> str:
 
 def main() -> None:
     html = read(ROOT / "src/page.html")
-    icon = "data:image/svg+xml;base64," + base64.b64encode(
-        (REPO / "assets/icon.svg").read_bytes()
-    ).decode("ascii")
-    html = html.replace(
-        "<!-- SITE_ICON -->", '<link rel="icon" type="image/svg+xml" href="' + icon + '">'
-    ).replace("<!-- BRAND_ICON -->", icon)
     html = html.replace("/* LAB_STYLES */", read(ROOT / "src/lab.css"))
 
     scripts = []
@@ -57,7 +51,7 @@ def main() -> None:
 
     html = embed_experience(html, 'desalination-lab')
 
-    leftover = [t for t in ("<!-- SITE_ICON -->", "<!-- BRAND_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->") if t in html]
+    leftover = [t for t in ("<!-- SITE_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->") if t in html]
     if leftover:
         raise SystemExit("unreplaced build tokens: " + ", ".join(leftover))
     if "http://" in html or "https://" in html:

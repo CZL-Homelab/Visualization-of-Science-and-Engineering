@@ -4,51 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>精馏原理实验室 · Distillation Lab</title>
-<meta name="description" content="用可调参数的相图、McCabe–Thiele 图解、动画塔板与对照实验，理解闪蒸、简单蒸馏、连续精馏、间歇精馏、共沸/萃取/变压精馏、减压与水蒸气蒸馏和原油常压蒸馏。全部离线运行。">
-<meta name="color-scheme" content="dark light"><meta name="theme-color" content="#101113"><!-- THEME_BOOT -->
+<meta name="description" content="用可调参数的相图、McCabe–Thiele 图解、三维塔内件与对照实验，理解闪蒸、简单蒸馏、连续精馏、间歇精馏、共沸/萃取/变压精馏、减压与水蒸气蒸馏和原油常压蒸馏。全部离线运行。">
+<meta name="color-scheme" content="dark light"><meta name="theme-color" content="#10151b"><!-- THEME_BOOT -->
 <!-- SITE_ICON -->
 <style>/* LAB_STYLES */</style>
 <!-- SHARED_EXPERIENCE -->
 </head>
 <body>
-<a class="skip" href="#lab">跳到实验台</a>
-
-<header class="topbar">
-  <a class="backlink" href="../index.html#projects" aria-label="返回 Lab Projects 项目列表">
-    <span aria-hidden="true">←</span><span class="backlink-label">Lab Projects</span>
-  </a>
-  <a class="brand" href="#top" aria-label="回到页首">
-    <img class="brand-mark" src="<!-- BRAND_ICON -->" alt="">
-    <span class="brand-name">精馏原理实验室<small>DISTILLATION LAB</small></span>
-  </a>
-  <nav class="topnav" aria-label="页面导航">
+<!-- LAB_NAV -->
     <a href="#lab">实验台</a>
     <a href="#map">精馏家族</a>
     <a href="#data">物性与模型</a>
     <a href="#myths">常见误区</a>
     <a href="#limits">边界</a>
-    <a class="ext" href="https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering" target="_blank" rel="noopener">源码 <span aria-hidden="true">↗</span></a>
-  </nav>
-  <div class="top-actions">
-    <button id="themeToggle" class="ghost theme-toggle" type="button" aria-pressed="false" aria-label="切换到浅色模式" title="切换深色 / 浅色主题"><span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label">浅色</span></button>
-    <button id="downloadPage" class="ghost" type="button" title="把当前页面保存为单文件 HTML">离线网页</button>
-  </div>
-</header>
+<!-- /LAB_NAV -->
 
 <main id="top">
   <section class="hero">
     <div class="hero-copy">
-      <p class="eyebrow">INTERACTIVE SEPARATION PROCESSES / 10 MODULES</p>
-      <h1>一块塔板，<br>看懂各种精馏。</h1>
-      <p class="lede">从两种液体的蒸气压出发，拆开闪蒸、简单蒸馏、连续精馏与间歇精馏，再走到共沸、萃取、变压、减压、水蒸气蒸馏与原油常压塔。每个概念都配一台能调参数、能核算的仪器——塔板数、回流比和温度一起变化。</p>
+      <p class="eyebrow">SEPARATION PROCESSES</p>
+      <h1>从一块塔板，<br><span>看懂一座塔。</span></h1>
+      <p class="lede">沿着塔板追踪上升的蒸汽和下流的液体。调节回流比，观察相图上的台阶、塔顶组成和能耗如何一起变化。</p>
       <div class="hero-actions">
         <a class="btn primary" href="#lab">进入实验台</a>
-        <a class="btn" href="#map">先看精馏家族</a>
+        <a class="btn" href="#module-H">剖开三维塔内件</a>
       </div>
       <ul class="hero-facts">
-        <li><b>10</b><span>教学模块</span></li>
-        <li><b>70+</b><span>讲解场景</span></li>
-        <li><b>0</b><span>运行时联网依赖</span></li>
+        <li><b>10</b><span>个模块</span></li>
+        <li><b>79</b><span>幕讲解</span></li>
+        <li><b>9</b><span>组对比</span></li>
       </ul>
     </div>
     <figure class="hero-figure">
@@ -216,36 +200,9 @@
   </section>
 </main>
 
-<section class="lab-directory" aria-labelledby="labDirectoryTitle">
-  <div class="dir-head">
-    <span class="dir-eyebrow">LAB PROJECTS / 全部实验</span>
-    <h2 id="labDirectoryTitle">换一个实验室</h2>
-    <p>五个可离线运行的交互式实验室。主题与导航在各页保持一致。</p>
-  </div>
-  <div class="dir-grid">
-    <a class="dir-card current" href="./index.html" aria-current="page">
-      <span class="dir-num">05</span>
-      <div class="dir-copy"><h3>精馏原理实验室 <span class="dir-tag">当前 / Current</span></h3><p>相平衡、McCabe–Thiele、间歇/共沸/萃取/变压/减压/水蒸气蒸馏与原油常压塔。</p></div>
-    </a>
-    <a class="dir-card" href="../motor-lab/index.html">
-      <span class="dir-num">01</span>
-      <div class="dir-copy"><h3>电机原理实验室 <span class="dir-tag">Motor Lab</span></h3><p>六类电机的三维结构、磁场与连续换向过程。</p></div>
-    </a>
-    <a class="dir-card" href="../stock-market-lab/index.html">
-      <span class="dir-num">02</span>
-      <div class="dir-copy"><h3>股票市场原理实验室 <span class="dir-tag">Stock Lab</span></h3><p>K 线、订单簿、IPO、杠杆与 A 股 / 美股制度对比。</p></div>
-    </a>
-    <a class="dir-card" href="../desalination-lab/index.html">
-      <span class="dir-num">03</span>
-      <div class="dir-copy"><h3>海水淡化原理实验室 <span class="dir-tag">Desal Lab</span></h3><p>渗透压、反渗透、闪蒸与整厂物料平衡。</p></div>
-    </a>
-    <a class="dir-card" href="../fusion-lab/index.html">
-      <span class="dir-num">04</span>
-      <div class="dir-copy"><h3>核聚变反应堆实验室 <span class="dir-tag">Fusion Lab</span></h3><p>ITER 三维解剖、磁约束、氚燃料循环与聚变电站。</p></div>
-    </a>
-  </div>
-  <a class="dir-all" href="../index.html#projects">返回项目目录 / All projects <span aria-hidden="true">↗</span></a>
-</section>
+
+<!-- LAB_DIRECTORY -->
+
 
 <footer class="site-foot">
   <div>
@@ -260,6 +217,7 @@
 
 <noscript><p class="noscript">本实验台需要 JavaScript 才能绘图与计算。页面本身不含任何远程资源。</p></noscript>
 
+<!-- LAB_CONTROLS -->
 <!-- LAB_SCRIPTS -->
 </body>
 </html>

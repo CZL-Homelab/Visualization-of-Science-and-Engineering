@@ -306,19 +306,11 @@
       list.appendChild(d);
     });
   }
-  function initToTop() {
-    var b = ui.h('button', 'to-top', '<span aria-hidden="true">↑</span><span>顶部</span>');
-    b.type = 'button'; b.setAttribute('aria-label', '回到页面顶部');
-    b.addEventListener('click', function () { globalThis.scrollTo({ top: 0, behavior: FL.reducedMotion() ? 'auto' : 'smooth' }); });
-    document.body.appendChild(b);
-    var onScroll = function () { b.classList.toggle('show', globalThis.scrollY > globalThis.innerHeight * 0.9); };
-    globalThis.addEventListener('scroll', onScroll, { passive: true }); onScroll();
-  }
 
   function init() {
     initTheme();
     try { (localStorage.getItem('fusion-lab-seen') || '').split(',').forEach(function (k) { if (k) app.seen[k] = 1; }); } catch (e) { /* ignore */ }
-    buildNav(); buildReference(); initToTop();
+    buildNav(); buildReference();
     initWorld();
     $('prevScene').addEventListener('click', function () { goScene(app.index - 1, true); });
     $('nextScene').addEventListener('click', function () { goScene(Math.max(0, app.index + 1), true); });

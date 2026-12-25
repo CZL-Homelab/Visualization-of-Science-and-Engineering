@@ -160,6 +160,18 @@ ok('calcite dosing: Ca 40 mg/L → ≈100 mg/L alkalinity as CaCO3', () => {
   assert.ok(r.ph > 8 && r.ph < 8.4);
 });
 
+ok('RO discharge honours pressure gating and conserves salt and feed', () => {
+  for (const pressure of [40, 85]) {
+    const r = sim.roStage({ feed: 100, feedTds: 35000, recovery: 0.45, pressure });
+    const { P, B, Cp, Cb } = r.outlet;
+    assert.equal(P, pressure === 40 ? 0 : 45);
+    assert.equal(r.qPerm, P);
+    if (!P) assert.equal(Cp, null);
+    near(P + B, 100, 1e-9);
+    near(P * (Cp || 0) + B * Cb, 3500000, 1e-6);
+  }
+});
+
 /* ---------- whole plant ---------- */
 ok('plant balance conserves volume and salt', () => {
   const pl = sim.plant({ feed: 100000, recovery: 0.45 });

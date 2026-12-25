@@ -5,13 +5,11 @@ index.html can be opened from file:// with no network connection. Standard
 library only.
 """
 from pathlib import Path
-import base64
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 from shared_experience import embed_experience
 
 ROOT = Path(__file__).resolve().parent
-REPO = ROOT.parent.parent
 
 SCRIPTS = [
     "vendor/three.min.js",
@@ -28,7 +26,7 @@ SCRIPTS = [
     "src/instruments.js",
     "src/app.js",
 ]
-TOKENS = ("<!-- SITE_ICON -->", "<!-- BRAND_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->")
+TOKENS = ("<!-- SITE_ICON -->", "/* LAB_STYLES */", "<!-- LAB_SCRIPTS -->")
 
 
 def read(path: Path) -> str:
@@ -39,12 +37,6 @@ def read(path: Path) -> str:
 
 def main() -> None:
     html = read(ROOT / "src/page.html")
-    icon = "data:image/svg+xml;base64," + base64.b64encode(
-        (REPO / "assets/icon.svg").read_bytes()
-    ).decode("ascii")
-    html = html.replace(
-        "<!-- SITE_ICON -->", '<link rel="icon" type="image/svg+xml" href="' + icon + '">'
-    ).replace("<!-- BRAND_ICON -->", icon)
     html = html.replace("/* LAB_STYLES */", read(ROOT / "src/lab.css"))
 
     scripts = []

@@ -71,23 +71,29 @@
   }
 
   /* ---- shared ticker: one rAF loop for every live surface ---- */
-  var frameCbs = [];
-  var lastTs = 0;
-  function frame(ts) {
-    var t = ts / 1000;
-    var dt = lastTs ? Math.min(0.05, t - lastTs) : 0.016;
-    lastTs = t;
-    if (!document.hidden) {
-      for (var i = 0; i < frameCbs.length; i++) {
-        try { frameCbs[i](t, dt); } catch (e) { /* one bad frame callback must not kill the loop */ }
-      }
-    }
-    requestAnimationFrame(frame);
+  var frameCbs = new Set();
+  var lastTs = 0, frameId = 0;
+  function schedule() {
+    if (!frameId && frameCbs.size && !document.hidden) frameId = requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  function frame(ts) {
+    frameId = 0;
+    var dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+    lastTs = ts;
+    // A chart may finish or unmount while its neighbours are still moving.
+    Array.from(frameCbs).forEach(function (cb) {
+      if (frameCbs.has(cb)) cb(ts / 1000, dt);
+    });
+    schedule();
+  }
+  document.addEventListener('visibilitychange', function () { lastTs = 0; schedule(); });
   function every(cb) {
-    frameCbs.push(cb);
-    return function () { frameCbs = frameCbs.filter(function (f) { return f !== cb; }); };
+    frameCbs.add(cb);
+    schedule();
+    return function () {
+      frameCbs.delete(cb);
+      if (!frameCbs.size) { cancelAnimationFrame(frameId); frameId = lastTs = 0; }
+    };
   }
 
   /* Exponential approach easing: moves `cur` toward `target` over dt. */
@@ -128,7 +134,7 @@
   var instances = [];
   function disposeAll() {
     instances.forEach(function (i) { try { i.destroy(); } catch (e) { /* stale */ } });
-    instances = instances.filter(function (i) { return document.body.contains(i.host); });
+    instances = [];
   }
   window.addEventListener('dl:theme', function () {
     instances.forEach(function (i) { i.redraw(); });
@@ -148,94 +154,108 @@
     var api = { host: host, canvas: canvas, ctx: ctx, t: 0, dt: 0, visible: true };
 
     function redraw() {
-      var r = host.getBoundingClientRect();
-      var w = Math.max(60, r.width);
-      var h = Math.max(60, r.height || opts.height || 220);
+      if (disposed) return;
+      var w = Math.max(60, host.clientWidth);
+      var h = Math.max(60, host.clientHeight || opts.height || 220);
       var dpr = Math.max(1, window.devicePixelRatio || 1);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      if (canvas.width !== Math.round(w * dpr)) canvas.width = Math.round(w * dpr);
+      if (canvas.height !== Math.round(h * dpr)) canvas.height = Math.round(h * dpr);
       canvas.style.width = w + 'px';
       canvas.style.height = h + 'px';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       var p = palette();
       if (drawFn) {
-        try { drawFn(ctx, w, h, p, api); } catch (e) { console.error(e); }
+        ctx.save();
+        try { drawFn(ctx, w, h, p, api); } finally { ctx.restore(); }
       }
     }
     api.setDraw = function (fn) { drawFn = fn; redraw(); };
     api.redraw = redraw;
-    var ro = new ResizeObserver(function () { requestAnimationFrame(redraw); });
+    var disposed = false, io, motion, stopTick;
+    var ro = new ResizeObserver(redraw);
     ro.observe(host);
-    var stopTick = null;
-    if (opts.animate) {
-      var io = new IntersectionObserver(function (es) { api.visible = es[0].isIntersecting; }, { threshold: 0.04 });
-      io.observe(host);
-      stopTick = every(function (t, dt) {
-        if (!api.visible || document.hidden) return;
-        api.t = t; api.dt = dt;
+    function syncMotion() {
+      if (stopTick) { stopTick(); stopTick = null; }
+      if (disposed || !api.visible) return;
+      redraw();
+      if (!motion.matches) stopTick = every(function (t, dt) {
+        api.t += dt; api.dt = dt;
         redraw();
       });
-      api.destroy = function () {
-        ro.disconnect(); io.disconnect();
-        if (stopTick) stopTick();
-        instances = instances.filter(function (i) { return i !== api; });
-      };
-    } else {
-      api.destroy = function () { ro.disconnect(); instances = instances.filter(function (i) { return i !== api; }); };
     }
+    if (opts.animate) {
+      motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      motion.addEventListener('change', syncMotion);
+      io = new IntersectionObserver(function (es) {
+        api.visible = es[es.length - 1].isIntersecting;
+        syncMotion();
+      });
+      io.observe(host);
+    }
+    api.destroy = function () {
+      disposed = true;
+      ro.disconnect();
+      if (io) io.disconnect();
+      if (motion) motion.removeEventListener('change', syncMotion);
+      if (stopTick) stopTick();
+      instances = instances.filter(function (i) { return i !== api; });
+    };
     instances.push(api);
     redraw();
     return api;
   }
 
-  /* Generic eased wrapper: keeps a display copy of numeric arrays or
-   * scalars that eases toward the target while the ticker runs. */
-  function easing(getTarget, redrawRef) {
-    var disp = null, off = null;
-    function step(t, dt) {
-      var tv = getTarget();
-      if (disp == null || tv == null) { disp = tv; redrawRef(); return; }
-      var moved = false;
-      if (reducedMotion()) { disp = Array.isArray(tv) ? tv.slice() : tv; moved = true; }
-      else if (Array.isArray(tv)) {
-        if (!Array.isArray(disp) || disp.length !== tv.length) disp = tv.slice();
-        for (var i = 0; i < tv.length; i++) {
-          var nv = approach(disp[i], tv[i], dt);
-          if (nv !== disp[i]) { disp[i] = nv; moved = true; }
-        }
-      } else {
-        var nv2 = approach(disp, tv, dt);
-        if (nv2 !== disp) { disp = nv2; moved = true; }
-      }
-      if (moved) redrawRef();
-      if (!moved && off) { off(); off = null; }
+  // Keep a private display copy from the first paint. A static hero has no
+  // update to kick the easing loop, and a resize must never blank its bars.
+  function easing(getTarget, api) {
+    var display, off;
+    function snap() {
+      var value = getTarget();
+      display = Array.isArray(value) ? value.slice() : value;
     }
+    function stop() { if (off) off(); off = null; }
+    function step(t, dt) {
+      var target = getTarget();
+      if (reducedMotion() || !dt || (Array.isArray(target) && target.length !== display.length)) {
+        snap(); stop();
+      } else if (Array.isArray(target)) {
+        display = display.map(function (v, i) { return approach(v, target[i], dt); });
+        if (display.every(function (v, i) { return v === target[i]; })) stop();
+      } else {
+        display = approach(display, target, dt);
+        if (display === target) stop();
+      }
+      api.redraw();
+    }
+    snap();
+    var destroy = api.destroy;
+    api.destroy = function () { stop(); destroy(); };
     return {
-      get: function () { return disp; },
-      kick: function () { if (!off) off = every(step); else step(frameLastT(), 0.016); }
+      get: function () { return display; },
+      kick: function () {
+        if (reducedMotion() || (Array.isArray(display) && display.length !== getTarget().length)) step(0, 0);
+        else { if (!off) off = every(step); api.redraw(); }
+      }
     };
   }
-  var _lastT = 0;
-  every(function (t) { _lastT = t; });
-  function frameLastT() { return _lastT; }
 
   /* Vertical bars, optionally log-scale values. Values ease on update. */
   function bars(host, opts) {
     var o = opts || {};
     var ease = null;
-    var api = base(host, { animate: true, draw: function (ctx, w, h, p) {
+    var api = base(host, { draw: function (ctx, w, h, p) {
       var data = ease ? ease.get() : o.values;
       data = data || [];
       var labels = o.labels || [];
       if (!data.length) return;
-      var padL = 44, padR = 12, padT = 22, padB = 34;
+      var padL = w < 420 ? 32 : 43, padR = 7, padT = o.label || o.threshold != null ? 43 : 26, padB = 32;
       var useLog = !!o.log;
       var vals = data.map(function (v) { return Math.max(useLog ? 1 : 0, v); });
       var min = useLog ? 1 : 0;
-      var max = Math.max.apply(null, (o.values || data).map(function (v) { return Math.max(useLog ? 1 : 0, v); })) * 1.12;
+      var max = o.max || Math.max.apply(null, vals.concat(o.values || [], o.threshold || 0, 1)) * 1.12;
       var lg = function (v) { return useLog ? (Math.log(v / min) / Math.log(max / min)) : (v / max); };
-      ctx.font = font(9);
+      ctx.font = font(10.5);
       ctx.fillStyle = p.dim;
       ctx.textAlign = 'left';
       var ticks = useLog ? [1, 10, 100, 1000, 10000, 100000] : niceTicks(0, max, 4);
@@ -260,29 +280,33 @@
         ctx.fillStyle = 'rgba(255,255,255,.16)';
         roundRect(ctx, x, y, barW, Math.min(4, bh), 3); ctx.fill();
         ctx.fillStyle = p.text;
-        ctx.font = font(10, 600);
+        ctx.font = font(w < 420 ? 10 : 12, 600);
         ctx.textAlign = 'center';
-        ctx.fillText(o.valueFormat ? o.valueFormat(o.values[i]) : String(o.values[i]), x + barW / 2, y - 6);
+        ctx.fillText(o.valueFormat ? o.valueFormat(o.values[i]) : String(o.values[i]), x + barW / 2, y - 6, bw - 2);
         ctx.fillStyle = p.muted;
-        ctx.font = font(9.5);
+        ctx.font = font(w < 420 ? 10.5 : 12);
         var lab = labels[i] || '';
-        ctx.fillText(lab.length > 10 ? lab.slice(0, 9) + '…' : lab, padL + bw * i + bw / 2, h - padB + 16);
+        ctx.fillText(lab.length > 10 ? lab.slice(0, 9) + '…' : lab, padL + bw * i + bw / 2, h - padB + 20, bw - 1);
       });
       if (o.threshold != null) {
         var ty = h - padB - lg(Math.max(min, Math.min(max, o.threshold))) * (h - padT - padB);
         ctx.strokeStyle = p.green; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.moveTo(padL, ty); ctx.lineTo(w - padR, ty); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = p.green; ctx.font = font(9, 600); ctx.textAlign = 'right';
-        ctx.fillText(o.thresholdLabel || ('阈值 ' + o.threshold), w - padR, ty - 5);
+        ctx.fillStyle = p.green; ctx.font = font(11, 600); ctx.textAlign = 'right';
+        var legend = o.thresholdLabel || ('阈值 ' + o.threshold);
+        var tw = Math.min(ctx.measureText(legend).width, w * 0.44);
+        ctx.fillText(legend, w - padR, 14, tw);
+        ctx.fillRect(w - padR - tw - 19, 10, 6, 2);
+        ctx.fillRect(w - padR - tw - 10, 10, 6, 2);
       }
       if (o.label) {
-        ctx.fillStyle = p.dim; ctx.font = font(9); ctx.textAlign = 'left';
-        ctx.fillText(o.label, padL, 12);
+        ctx.fillStyle = p.dim; ctx.font = font(11); ctx.textAlign = 'left';
+        ctx.fillText(o.label, 4, 14, o.threshold == null ? w - 8 : w * 0.43);
       }
     } });
-    ease = easing(function () { return o.values; }, function () { api.redraw(); });
-    api.update = function (next) { o = Object.assign(o, next); ease.kick(); api.redraw(); };
+    ease = easing(function () { return o.values || []; }, api);
+    api.update = function (next) { o = Object.assign(o, next); ease.kick(); };
     return api;
   }
 
@@ -349,7 +373,7 @@
   function donut(host, opts) {
     var o = opts || {};
     var ease = null;
-    var api = base(host, { animate: true, draw: function (ctx, w, h, p) {
+    var api = base(host, { draw: function (ctx, w, h, p) {
       var segs = o.segments || [];
       var disp = ease ? ease.get() : segs.map(function (s) { return s.value; });
       disp = disp || segs.map(function (s) { return s.value; });
@@ -376,8 +400,8 @@
         ctx.fillText(o.center.label, cx, cy + 18);
       }
     } });
-    ease = easing(function () { return (o.segments || []).map(function (s) { return s.value; }); }, function () { api.redraw(); });
-    api.update = function (next) { o = Object.assign(o, next); ease.kick(); api.redraw(); };
+    ease = easing(function () { return (o.segments || []).map(function (s) { return s.value; }); }, api);
+    api.update = function (next) { o = Object.assign(o, next); ease.kick(); };
     return api;
   }
 
@@ -385,7 +409,7 @@
   function gauge(host, opts) {
     var o = opts || {};
     var ease = null;
-    var api = base(host, { height: 96, animate: true, draw: function (ctx, w, h, p, api) {
+    var api = base(host, { height: 96, draw: function (ctx, w, h, p, api) {
       var pad = 14, bh = 20;
       var y = h / 2 - bh / 2 + 6;
       ctx.fillStyle = p.panel3;
@@ -394,10 +418,6 @@
       var frac = clamp((val || 0) / (o.max || 1), 0, 1);
       ctx.fillStyle = colorOf(o.color || 'cyan', p);
       roundRect(ctx, pad, y, Math.max(6, frac * (w - pad * 2)), bh, 6); ctx.fill();
-      /* moving highlight band so the bar reads "alive" */
-      ctx.fillStyle = 'rgba(255,255,255,.14)';
-      var bandX = pad + (((api && api.t ? api.t : 0) * 0.25) % 1) * Math.max(6, frac * (w - pad * 2));
-      roundRect(ctx, Math.min(pad + Math.max(6, frac * (w - pad * 2)) - 10, bandX), y, 10, bh, 3); ctx.fill();
       if (o.marker != null) {
         var mx = pad + clamp(o.marker / (o.max || 1), 0, 1) * (w - pad * 2);
         ctx.strokeStyle = p.orange; ctx.lineWidth = 2;
@@ -411,8 +431,8 @@
       ctx.fillStyle = p.dim; ctx.font = font(9); ctx.textAlign = 'right';
       ctx.fillText(o.title || '', w - pad, y - 12);
     } });
-    ease = easing(function () { return o.value || 0; }, function () { api.redraw(); });
-    api.update = function (next) { o = Object.assign(o, next); ease.kick(); api.redraw(); };
+    ease = easing(function () { return o.value || 0; }, api);
+    api.update = function (next) { o = Object.assign(o, next); ease.kick(); };
     return api;
   }
 

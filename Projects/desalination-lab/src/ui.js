@@ -86,6 +86,7 @@
     input.min = o.min; input.max = o.max; input.step = o.step == null ? 1 : o.step;
     input.value = o.value;
     input.className = 'num-in';
+    input.setAttribute('aria-label', o.label + (o.unit ? ' (' + o.unit + ')' : ''));
     numWrap.appendChild(input);
     if (o.unit) numWrap.appendChild(el('span', 'u', o.unit));
     top.appendChild(label); top.appendChild(numWrap);
@@ -139,6 +140,7 @@
     var top = el('div', 'ctl-top');
     top.appendChild(el('span', null, o.label));
     var sel = el('select');
+    sel.setAttribute('aria-label', o.label);
     (o.options || []).forEach(function (opt) {
       var item = typeof opt === 'string' ? { value: opt, label: opt } : opt;
       var op = el('option', null, item.label);
@@ -155,6 +157,7 @@
     var wrap = el('div', 'ctl');
     if (o.label) wrap.appendChild(el('div', 'ctl-top', '<span>' + o.label + '</span>'));
     var box = el('div', 'seg');
+    if (o.label) { box.setAttribute('role', 'group'); box.setAttribute('aria-label', o.label); }
     var buttons = [];
     var current = o.value;
     (o.options || []).forEach(function (opt) {

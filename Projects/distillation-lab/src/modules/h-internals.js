@@ -6,7 +6,7 @@
   var ui = DL.ui, T = DL.thermo, plot = DL.plot;
 
   var DEFAULT = { type: 'sieve', vap: 70, liq: 45, E: 0.7, HETP: 0.5, spacing: 0.6 };
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   function bounds(type, liq) {
     if (type === 'packing') return { flood: 100 - 0.2 * liq, load: 80 - 0.2 * liq, weep: null, wet: 12, dc: null };
@@ -37,7 +37,8 @@
     var C = {};
     function colors() { ['--panel', '--panel-2', '--panel-3', '--line', '--muted', '--dim', '--text', '--cyan', '--orange', '--blue', '--red', '--yellow'].forEach(function (k) { C[k] = cssv(k); }); }
     colors();
-    window.addEventListener('distl:theme', function () { colors(); draw(); });
+    function theme() { colors(); draw(); }
+    window.addEventListener('distl:theme', theme);
     function resize() {
       var r = host.getBoundingClientRect(); W = Math.max(200, r.width); H = Math.max(220, r.height);
       dpr = Math.min(2.5, window.devicePixelRatio || 1);
@@ -159,14 +160,25 @@
         else if (p.kind === 'gas') { p.y -= (30 + 60 * st.vap / 100) * dt; if (p.y < g.top) p.y = g.bot; }
       });
     }
-    function loop(ts) { raf = 0; if (!visible || document.hidden || reduceMotion) return; var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016; last = ts; step(dt); draw(); raf = requestAnimationFrame(loop); }
-    function kick() { if (!raf && visible && !reduceMotion) { last = 0; raf = requestAnimationFrame(loop); } }
+    function loop(ts) { raf = 0; if (!visible || document.hidden || motion.matches) return; var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016; last = ts; step(dt); draw(); raf = requestAnimationFrame(loop); }
+    function kick() { if (!raf && visible && !document.hidden && !motion.matches) { last = 0; raf = requestAnimationFrame(loop); } }
+    motion.addEventListener('change', kick);
+    document.addEventListener('visibilitychange', kick);
     var ro = new ResizeObserver(resize); ro.observe(host);
     var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (e) { visible = e[0].isIntersecting; if (visible) kick(); }) : null;
     if (io) io.observe(host);
     return {
       set: function (s, r) { var reseed = !parts.length || s.type !== st.type || r.key !== rg.key; st = s; rg = r; if (reseed) seed(); draw(); kick(); },
-      destroy: function () { ro.disconnect(); if (io) io.disconnect(); if (raf) cancelAnimationFrame(raf); host.innerHTML = ''; }
+      destroy: function () {
+        visible = false;
+        window.removeEventListener('distl:theme', theme);
+        motion.removeEventListener('change', kick);
+        document.removeEventListener('visibilitychange', kick);
+        ro.disconnect();
+        if (io) io.disconnect();
+        if (raf) cancelAnimationFrame(raf);
+        host.innerHTML = '';
+      }
     };
   }
 
@@ -178,16 +190,21 @@
     var xF = 0.45, xD = 0.95, xW = 0.05, R = 1.5 * T.rmin(eq, xF, 1, xD).R;
     var theo = T.mccabe(eq, { xF: xF, q: 1, xD: xD, xW: xW, R: R });
 
-    var row = ui.el('div', 'stage-row c2');
+    var row = ui.el('div', 'stage-row internals-row');
+    var views = ui.el('div', 'model-stack');
+    var tabRow = ui.el('div', 'viewtabs');
+    var gl = ui.el('div', 'chart');
     var trayHost = ui.el('div', 'schem');
     var stack = ui.el('div', 'stage-stack');
     var h1 = ui.el('div'), h2 = ui.el('div');
     stack.appendChild(h1); stack.appendChild(h2);
-    row.appendChild(trayHost); row.appendChild(stack);
+    views.append(tabRow, trayHost, gl);
+    row.append(views, stack);
     var cards = ui.el('div', 'cards');
     var note = ui.el('p', 'stage-note');
     stage.appendChild(row); stage.appendChild(cards); stage.appendChild(note);
     var tray = trayCanvas(trayHost);
+    var model, snapshot;
 
     var win = plot.chart(h1, {
       label: '塔板操作区示意图', title: '操作区 <b>（定性示意）</b>',
@@ -205,7 +222,7 @@
     function setCard(k, label, v, sub, tone) { var el = cardRefs[k]; el.querySelector('span').textContent = label; el.querySelector('b').textContent = v; el.querySelector('small').textContent = sub || ''; el.className = 'card' + (tone ? ' ' + tone : ''); }
 
     var gT = ui.section(panel, '内件类型', 'INTERNALS');
-    var typeCtl = ui.seg({ options: [{ value: 'sieve', label: '筛板' }, { value: 'valve', label: '浮阀' }, { value: 'packing', label: '散堆填料' }], value: st.type, onChange: function (v) { st.type = v; sync(); } });
+    var typeCtl = ui.seg({ label: '塔内接触方式', options: [{ value: 'sieve', label: '筛板' }, { value: 'valve', label: '浮阀' }, { value: 'packing', label: '散堆填料' }], value: st.type, onChange: function (v) { st.type = v; sync(); } });
     gT.appendChild(typeCtl.el);
     var gL = ui.section(panel, '负荷', 'LOAD');
     var vapCtl = ui.slider({ label: '气相负荷（占液泛气速）', min: 5, max: 115, step: 1, value: st.vap, unit: '%', onInput: function (v) { st.vap = v; sync(); } });
@@ -230,7 +247,9 @@
       ECtl.el.style.display = spCtl.el.style.display = isPack ? 'none' : '';
       hetpCtl.el.style.display = isPack ? '' : 'none';
       var rg = regime(st.type, st.vap, st.liq);
-      tray.set(Object.assign({}, st), rg);
+      snapshot = Object.assign({rg: rg}, st);
+      tray.set(snapshot, rg);
+      if (model) model.update();
 
       win.draw(function (g) {
         g.grid().open();
@@ -282,14 +301,17 @@
     }
     function apply(p) { Object.assign(st, p || {}); sync(); }
     sync();
-    return { apply: apply, destroy: function () { tray.destroy(); win.destroy(); mt.destroy(); } };
+    model = window.CZLModel.switcher(tabRow, gl, [trayHost], ['2D 流动示意', '3D 塔内件'], function (host) {
+      return DL.internalsView(host, function () { return snapshot; });
+    }, [gT, gL]);
+    return { apply: apply, destroy: function () { model.destroy(); tray.destroy(); win.destroy(); mt.destroy(); } };
   }
 
   DL.registerModule({
     id: 'H', slug: 'internals', order: 8,
     title: '塔板、填料与效率', en: 'COLUMN INTERNALS',
     subtitle: '理论级怎样变成真实的塔高',
-    hint: '拖动气、液负荷，观察左侧塔板状态与右上操作区中的黄点。',
+    hint: '调节气液负荷，对照塔内流动与操作区中的黄点。',
     scenes: [
       {
         title: '筛板：蒸汽穿孔，液体横流',
@@ -299,21 +321,21 @@
       {
         title: '气速太低：漏液',
         body: '把气相负荷降到 28%：蒸汽托不住液层，液体从筛孔直接漏到下一块板（蓝色液滴），绕过了接触过程，效率下降。',
-        patch: { vap: 28 }, guide: '黄点进入蓝色漏液区。', duration: 11000
+        patch: { type: 'sieve', vap: 28, liq: 45 }, guide: '黄点进入蓝色漏液区。', duration: 11000
       },
       {
         title: '气速太高：雾沫夹带与液泛',
         body: '把气相负荷提高到 92%：液滴被蒸汽带到上一块板，等于“返混”；继续增大到 105%，泡沫充满板间、降液管倒灌——<b>液泛</b>，分离彻底失效。',
-        patch: { vap: 92 }, guide: '再把滑块拖过 100% 看看。', duration: 12000
+        patch: { type: 'sieve', vap: 92, liq: 45 }, guide: '再把滑块拖过 100% 看看。', duration: 12000
       },
       {
         title: '浮阀：更宽的操作弹性',
         body: '浮阀随气量自动升降，低气速时阀片关小、减少漏液。同样 28% 的气相负荷，浮阀板仍在正常区——这就是“操作弹性”更大。',
-        patch: { type: 'valve', vap: 28 }, guide: '比较筛板与浮阀的漏液边界。', duration: 12000
+        patch: { type: 'valve', vap: 28, liq: 45 }, guide: '比较筛板与浮阀的漏液边界。', duration: 12000
       },
       {
         title: '真实塔板不是理论级',
-        body: 'Murphree 效率 E<sub>MV</sub> 描述一块板实际完成的组成变化占平衡变化的比例。伪平衡线（虚线）夹在平衡线与操作线之间，台阶只走到它：E = 60% 时，约 12 个理论级（含再沸器）需要约 19 块实际塔板。',
+        body: 'Murphree 效率 E<sub>MV</sub> 描述一块板实际完成的组成变化占平衡变化的比例。伪平衡线（虚线）夹在平衡线与操作线之间，台阶只走到它：E = 60% 时，对照下方理论级数与实际塔板数，注意再沸器另计。',
         patch: { type: 'sieve', vap: 70, liq: 45, E: 0.6 }, guide: '右下图的虚线就是伪平衡线。', duration: 13000
       },
       {
