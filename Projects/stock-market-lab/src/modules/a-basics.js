@@ -165,18 +165,18 @@
     }
 
     function primary() {
-      var proceeds = st.issueQty * st.issuePrice;
-      var coShares = 1e8 + st.issueQty;
-      var founderAfter = 45 * 1e8 / coShares;
+      var issue = core.issuance({ preShares: 1e8, newShares: st.issueQty, price: st.issuePrice });
+      var proceeds = issue.proceeds, coShares = issue.postShares;
+      var founderAfter = 0.45 * issue.founderStakeAfter;
       var instCash = 1e9 - proceeds;
       return {
         aCash: 100000, aShares: 1000,
         bCash: instCash, bShares: st.issueQty,
         aValue: 1000 * st.issuePrice, bValue: proceeds, coCash: proceeds, coShares: coShares,
         proceeds: proceeds, founderAfter: founderAfter,
-        dilution: st.issueQty / coShares * 100,
+        dilution: issue.dilutionPct,
         labelA: '投资者 A（未参与）', labelB: '认购方（机构）',
-        note: '认购款 ¥' + ui.fmt.compact(proceeds) + ' 从认购方流入公司；老股东持股比例由 45% 降至 ' + founderAfter.toFixed(2) + '%。'
+        note: '认购款 ¥' + ui.fmt.compact(proceeds) + ' 从认购方流入公司；创始人持股比例由 45% 降至 ' + founderAfter.toFixed(2) + '%。'
       };
     }
 
@@ -331,14 +331,14 @@
       {
         title: '股价翻倍，谁的钱变了？',
         body: '把股价从 10 元调到 <b>20 元</b>：总市值从 10 亿变成 20 亿，创始人持股市值也翻倍。<br>但公司账上现金仍是 <b>2 亿元</b>——它没有因为股价上涨收到一分钱。市值是<strong>市场报价 × 总股本</strong>，不是公司的银行存款。',
-        patch: { price: 20 },
+        patch: { mode: 'a1', shares: 1e8, price: 20, founderPct: 45, instPct: 30, splitRatio: 1 },
         guide: '对比柱状图：三根持股柱变长，现金柱不动。',
         duration: 12000
       },
       {
         title: '拆股：股数翻倍，价格减半',
         body: '选择 <b>1 拆 2</b>：股数变成 2 亿股，每股价格变成 5 元，总市值仍是 10 亿元，创始人依旧持有 45%。<br>拆股降低的是“每股价格”这个门槛，不会自动创造财富。',
-        patch: { splitRatio: 2, price: 10 },
+        patch: { mode: 'a1', shares: 1e8, price: 10, founderPct: 45, instPct: 30, splitRatio: 2 },
         guide: '看“拆股前 / 拆股后”两行：乘积是否相同？',
         duration: 11000
       },
@@ -352,13 +352,13 @@
       {
         title: '股价涨了，公司还是没收到钱',
         body: '把成交价调到 <b>20 元</b>：B 付出的现金更多，A 收到的更多，公司现金仍为 <b>0</b>。<br>这就是“股价上涨 ≠ 公司融资”的最直接演示。二级市场只是股东之间的转手。',
-        patch: { tradePrice: 20 },
+        patch: { mode: 'a2', primary: false, tradePrice: 20, tradeQty: 500 },
         guide: '确认“公司现金”卡片始终是 ¥0。',
         duration: 11000
       },
       {
         title: '一级市场：发行新股才收到钱',
-        body: '切换到一级市场：公司新发行 <b>2000 万股</b>，发行价 10 元，募集 2 亿元进入<strong>公司账户</strong>。<br>代价是总股本变大，老股东持股比例从 45% 被稀释到约 36.7%。',
+        body: '切换到一级市场：公司新发行 <b>2000 万股</b>，发行价 10 元，募集 2 亿元进入<strong>公司账户</strong>。<br>代价是总股本变大，创始人的 4500 万股数量不变，占增发后 1.2 亿股的 37.5%。',
         patch: { mode: 'a2', primary: true, issueQty: 2e7, issuePrice: 10 },
         guide: '看“公司现金”：只有发行新股时它才增加。',
         duration: 13000

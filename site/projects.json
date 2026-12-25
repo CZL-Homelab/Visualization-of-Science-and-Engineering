@@ -3,100 +3,110 @@
     "slug": "motor-lab",
     "title": "电机原理实验室 · Motor Lab",
     "category": "电气工程 / Electrical engineering",
-    "description": "从零件到磁场，从换相到转差。拆开六类电机，用分步动画和双模型对比，理解它们为什么会转。",
-    "english": "Explore six motor types through 3D anatomy, guided animation and synchronized comparisons.",
+    "description": "拆开六类电机，沿绕组追踪电流和磁场。并排比较换相过程与转子运动。",
+    "english": "Inspect six motor designs and compare their windings, magnetic fields and rotor motion.",
     "tags": [
       "交互 3D / Interactive 3D",
       "离线可用 / Offline",
       "自动讲解 / Guided tours"
     ],
     "metrics": "6 类电机 · 48 幕讲解 · 24 幕对比",
-    "preview": "assets/motor-preview.svg",
-    "previewAlt": "电机横截面示意 / Illustrated motor cross-section",
+    "preview": "assets/motor-lab.webp",
+    "previewAlt": "无刷直流电机剖面，展示定转子、绕组与驱动板 / Cutaway of a brushless DC motor",
     "summary": "六类电机的结构、换相和磁场。",
     "highlight": {
-      "label": "拆开电机",
+      "label": "观察电机结构",
       "anchor": "lab"
-    }
+    },
+    "topic": "物理与能源",
+    "keywords": "转子 定子 换向器 同步 异步 直流 交流 罩极 步进 BLDC rotor stator torque 电机 零件 磁通 磁力线 换相 电枢 有刷 无刷 brushless DC AC PMSM capacitor induction"
   },
   {
     "slug": "stock-market-lab",
     "title": "股票市场原理实验室 · Stock Market Lab",
     "category": "金融市场 / Financial markets",
-    "description": "从一根 K 线到订单簿、IPO 与杠杆：亲手调参数、看资金流，理解价格如何形成、钱到底流向哪里。",
-    "english": "Ten interactive labs on candlesticks, order books, IPOs, valuation and leverage.",
+    "description": "改变一根 K 线的四个价格，查看五档深度，再让一笔模拟委托逐档成交。",
+    "english": "Edit candlesticks, read market depth and follow simulated orders through a book.",
     "tags": [
       "交互图表 / Interactive charts",
       "离线可用 / Offline",
       "自动讲解 / Guided tours"
     ],
-    "metrics": "10 个模块 · 60+ 幕讲解 · 10 组同步对比",
-    "preview": "assets/stock-preview.svg",
-    "previewAlt": "股票 K 线、均线与订单簿示意图 / Candlestick, moving averages and order book illustration",
+    "metrics": "10 个模块 · 66 幕讲解 · 10 组同步对比",
+    "preview": "assets/stock-market-lab.webp",
+    "previewAlt": "模拟行情周 K 线、移动平均线与成交量 / Simulated weekly candles, moving averages and volume",
     "summary": "从一根 K 线到订单簿撮合。",
     "highlight": {
-      "label": "观察撮合",
+      "label": "查看五档深度",
       "anchor": "module-D"
-    }
+    },
+    "topic": "金融市场",
+    "keywords": "K线 盘口 五档深度 撮合 费用 指数 杠杆 ETF 平均线 depth 订单簿 A股 美股 交易 估值 收益 市值 资金流 复利 成交量 价格 市场 制度 同步对比 order book bid ask OHLC MA RSI MACD IPO kline"
   },
   {
     "slug": "desalination-lab",
     "title": "海水淡化原理实验室 · Desalination Lab",
     "category": "给排水工程 / Water engineering",
-    "description": "从 35 g/L 的海水出发：亲手调渗透压、回收率与截留率，看质量守恒、闪蒸瀑布与整厂物料平衡如何配平。",
-    "english": "Seven interactive labs on osmosis, reverse osmosis, flash distillation, membranes and the whole plant balance.",
+    "description": "从海水与淡水之间的一层膜开始，走进卷式组件，追踪全厂的产水与浓水。",
+    "english": "Explore osmosis, cut open a spiral membrane and trace both outlet streams.",
     "tags": [
       "交互 3D / Interactive 3D",
       "离线可用 / Offline",
       "自动讲解 / Guided tours"
     ],
     "metrics": "7 个模块 · 29 幕讲解 · 3 个三维视图",
-    "preview": "assets/desal-preview.svg",
-    "previewAlt": "反渗透膜、浓水与产物流及能耗对比示意图 / RO membrane streams, osmotic gauge and energy comparison bars",
+    "preview": "assets/desalination-lab.webp",
+    "previewAlt": "卷式反渗透膜、中心集水管及水流路径 / Spiral-wound RO element and central permeate tube",
     "summary": "渗透压、卷式膜与整厂水路。",
     "highlight": {
       "label": "拆开卷式膜",
       "anchor": "module-C"
-    }
+    },
+    "topic": "化工与水处理",
+    "keywords": "膜组件 反渗透 渗透压 回收率 闪蒸 RO MSF osmotic pressure 淡化 膜元件 浓盐水 膜污染 能耗 盐度 螺旋卷式膜 产水 净水 reverse osmosis seawater"
   },
   {
     "slug": "fusion-lab",
     "title": "核聚变反应堆实验室 · Fusion Lab",
     "category": "核工程 / Nuclear engineering",
-    "description": "拆开 ITER：从氘氚反应、磁约束与一次放电，到氚燃料循环和聚变电站功率账本。",
-    "english": "Explore fusion reactions, ITER anatomy, magnetic confinement, tritium inventories and plant power balances.",
+    "description": "拆开托卡马克，观察磁约束和氘氚反应。再沿概念电站的管线追踪能量去向。",
+    "english": "Inspect ITER, then follow fuel and heat through a conceptual fusion power plant.",
     "tags": [
       "交互 3D / Interactive 3D",
       "离线可用 / Offline",
       "自动讲解 / Guided tours"
     ],
     "metrics": "7 章 · 42 幕讲解 · 可调物理仪器",
-    "preview": "assets/fusion-preview.svg",
-    "previewAlt": "托卡马克磁体、等离子体与热电转换示意 / Tokamak magnets, plasma and thermal power cycle",
+    "preview": "assets/fusion-lab.webp",
+    "previewAlt": "ITER 装置剖面、线圈与等离子体 / Cutaway of ITER with coils and plasma",
     "summary": "从氘氚反应到磁约束与电站。",
     "highlight": {
       "label": "拆开 ITER",
       "anchor": "c1"
-    }
+    },
+    "topic": "物理与能源",
+    "keywords": "聚变 托卡马克 仿星器 磁体 等离子体 氚 热量 电站 ITER tokamak stellarator 磁约束 放电 偏滤器 磁力线 线圈 氘 辐射 热力学 供电 氚燃料循环 coil plasma divertor"
   },
   {
     "slug": "distillation-lab",
     "title": "精馏原理实验室 · Distillation Lab",
     "category": "化学工程 / Chemical engineering",
-    "description": "从气液平衡到连续精馏，沿着三维塔板追踪气液流动，用 McCabe–Thiele 图解看分离过程。关键数据对照 Aspen Plus V15。",
-    "english": "Explore 3D column internals, phase equilibrium and McCabe–Thiele diagrams, with Aspen Plus V15 reference data.",
+    "description": "剖开精馏塔，观察气液在塔板和填料间的流动。用图解法和 Aspen 算例核对分离结果。",
+    "english": "See how trays and packing work, then compare stage calculations with Aspen data.",
     "tags": [
       "交互 3D / Interactive 3D",
       "离线可用 / Offline",
       "自动讲解 / Guided tours"
     ],
     "metrics": "10 个模块 · 79 幕讲解 · 9 组同步对比",
-    "preview": "assets/distillation-preview.svg",
-    "previewAlt": "精馏塔与 McCabe–Thiele 图示意 / Illustrated distillation column and McCabe–Thiele diagram",
+    "preview": "assets/distillation-lab.webp",
+    "previewAlt": "三层筛板、上升蒸汽与交替降液管 / Sieve trays, rising vapor and alternating downcomers",
     "summary": "从气液平衡到塔板和填料。",
     "highlight": {
-      "label": "剖开三维塔内件",
+      "label": "剖开塔内件",
       "anchor": "module-H"
-    }
+    },
+    "topic": "化工与水处理",
+    "keywords": "塔板 填料 传质 原油 蒸馏 精馏塔 汽液 泛塔 塔内件 tray column packing 汽液平衡 气液平衡 串级 闪蒸 回流比 分离效率 Aspen Plus McCabe Thiele NRTL VLE"
   }
 ]

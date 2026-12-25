@@ -1,15 +1,17 @@
 """Build the Pages directory from an explicit project registry. Standard library only."""
 from pathlib import Path
 from shared_experience import embed_experience
-import html
+from html import escape
 import json
 import re
 import shutil
 
 ROOT = Path(__file__).resolve().parent.parent
+SITE = ROOT / 'site'
 OUT = ROOT / '_site'
-projects = json.loads((ROOT / 'site/projects.json').read_text(encoding='utf-8'))
+projects = json.loads((SITE / 'projects.json').read_text(encoding='utf-8'))
 slugs = set()
+topics = []
 cards = []
 OUT.mkdir(exist_ok=True)
 for i, p in enumerate(projects, 1):
@@ -22,13 +24,49 @@ for i, p in enumerate(projects, 1):
         raise FileNotFoundError(source)
     (OUT / slug).mkdir(exist_ok=True)
     shutil.copyfile(source, OUT / slug / 'index.html')
-    esc = html.escape
-    search = esc(' '.join([p['title'], p['category'], p['description'], p['english'], *p['tags']]).lower(), quote=True)
-    tags = ''.join(f'<span>{esc(tag)}</span>' for tag in p['tags'])
-    preview_alt = p.get('previewAlt') or ('项目预览图 / Project preview for ' + p['title'])
-    cards.append(f'''<article class="project-card" data-search="{search}"><a class="project-art" href="{slug}/" aria-label="打开 / Open {esc(p['title'])}"><img src="{esc(p['preview'])}" alt="{esc(preview_alt)}" width="620" height="380"></a><div class="project-copy"><span class="project-index">{i:02d} / {esc(p['category'])}</span><h3><a href="{slug}/">{esc(p['title'])}</a></h3><p>{esc(p['description'])}<span class="english" lang="en">{esc(p['english'])}</span></p><div class="tags">{tags}</div><div class="project-metrics">{esc(p['metrics'])}</div><div class="project-links"><a class="button primary" href="{slug}/">打开演示 / Open ↗</a><a class="source-link" href="https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/tree/main/Projects/{slug}">项目源码 / Source ↗</a></div></div></article>''')
-template = (ROOT / 'site/index.template.html').read_text(encoding='utf-8')
-page = template.replace('{{PROJECT_CARDS}}', '\n'.join(cards)).replace('{{COUNT}}', str(len(projects)))
+    topic = p['topic']
+    if topic not in topics:
+        topics.append(topic)
+    key = p['highlight']
+    if not re.fullmatch(r'[a-zA-Z0-9-]+', key['anchor']):
+        raise ValueError(f'Invalid deep link in {slug}')
+    title, english = map(escape, p['title'].split(' · '))
+    label = escape(key['label'])
+    category = escape(p['category'].split(' / ')[0])
+    search = escape(' '.join([p['title'], p['category'], topic, p['description'], p['english'],
+                              p.get('keywords', ''), key['label'], p['metrics'], *p['tags']]))
+    route = f'{slug}/index.html'
+    cards.append(f'''<article class="project-card" data-topic="{escape(topic)}" data-search="{search}">
+  <a class="project-art" href="{route}" tabindex="-1" aria-label="打开{title}">
+    <img src="{escape(p['preview'])}" alt="{escape(p['previewAlt'])}" width="620" height="380" loading="lazy">
+  </a>
+  <div class="project-copy">
+    <div class="project-index"><span>{i:02d} / {category}</span><span>{escape(p['tags'][0].split(' / ')[0])}</span></div>
+    <h3><a href="{route}">{title}<span lang="en">{english}</span></a></h3>
+    <p>{escape(p['description'])}</p>
+    <p lang="en">{escape(p['english'])}</p>
+    <div class="project-metrics">{escape(p['metrics'])}</div>
+    <div class="project-links">
+      <a href="{route}" class="catalog-button primary" aria-label="打开{title}">进入实验室 <span aria-hidden="true">→</span></a>
+      <a href="{route}#{key['anchor']}" class="highlight">{label}</a>
+      <a href="https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/tree/main/Projects/{slug}" class="source-link" aria-label="{title}源码">源码 ↗</a>
+    </div>
+  </div>
+</article>''')
+filters = '\n'.join(
+    f'<button type="button" data-topic="{escape(t)}" aria-pressed="false">{escape(t)}</button>'
+    for t in topics
+)
+template = (SITE / 'index.template.html').read_text(encoding='utf-8')
+parts = {
+    'PROJECT_CARDS': '\n'.join(cards),
+    'COUNT': str(len(projects)),
+    'FILTERS': filters,
+    'CATALOG_CSS': (SITE / 'catalog.css').read_text(encoding='utf-8'),
+    'CATALOG_JS': (SITE / 'catalog.js').read_text(encoding='utf-8'),
+    'KNOT_JS': (SITE / 'knot.js').read_text(encoding='utf-8'),
+}
+page = re.sub(r'{{([A-Z_]+)}}', lambda m: parts[m[1]], template)
 page = embed_experience(page, 'catalog')
 with (OUT / 'index.html').open('w', encoding='utf-8', newline='\n') as f:
     f.write(page)

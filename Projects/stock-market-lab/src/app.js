@@ -512,6 +512,7 @@
 
 
   function initBuildStamp() {
+    $('sceneTotal').textContent = modules.reduce(function (n, mod) { return n + mod.scenes.length; }, 0);
     $('buildStamp').textContent = 'Stock Market Lab · 规则核对 ' + SM.rules.asOf + ' · 教学模拟 · 非投资建议';
   }
 

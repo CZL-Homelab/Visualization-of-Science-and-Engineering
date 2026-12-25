@@ -2,26 +2,28 @@
 (function () {
   'use strict';
   const marker = document.currentScript;
-  const template = document.documentElement.cloneNode(true);
   const download = document.getElementById('downloadPage');
-  document.addEventListener('DOMContentLoaded', () => {
-    // Keep only the original inline program. Never serialize imported data,
-    // a student's inputs, transient WebGL labels or duplicate controls.
-    const body = template.querySelector('body');
-    for (let node = marker.nextElementSibling; node && node.tagName === 'SCRIPT'; node = node.nextElementSibling) {
-      if (!node.src) body.append(node.cloneNode(true));
-    }
-    download.addEventListener('click', () => {
-      const file = new Blob(['<!doctype html>\n', template.outerHTML], {type: 'text/html;charset=utf-8'});
-      const anchor = document.createElement('a');
-      anchor.href = URL.createObjectURL(file);
-      anchor.download = marker.dataset.project + '-offline.html';
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
-    });
-  }, {once: true});
+  if (download) {
+    const template = document.documentElement.cloneNode(true);
+    document.addEventListener('DOMContentLoaded', () => {
+      // Keep only the original inline program. Never serialize imported data,
+      // a student's inputs, transient WebGL labels or duplicate controls.
+      const body = template.querySelector('body');
+      for (let node = marker.nextElementSibling; node && node.tagName === 'SCRIPT'; node = node.nextElementSibling) {
+        if (!node.src) body.append(node.cloneNode(true));
+      }
+      download.addEventListener('click', () => {
+        const file = new Blob(['<!doctype html>\n', template.outerHTML], {type: 'text/html;charset=utf-8'});
+        const anchor = document.createElement('a');
+        anchor.href = URL.createObjectURL(file);
+        anchor.download = marker.dataset.project + '-offline.html';
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
+      });
+    }, {once: true});
+  }
 
   const menu = document.querySelector('.lab-menu');
   const nav = document.getElementById('labNav');
@@ -42,6 +44,7 @@
   const sections = Array.from(nav.querySelectorAll('a[href^="#"]'), link => ({
     link, element: document.getElementById(link.hash.slice(1))
   })).filter(item => item.element);
+  const bench = document.getElementById('lab');
   const top = document.createElement('button');
   top.className = 'to-top';
   top.type = 'button';
@@ -69,14 +72,16 @@
         else item.link.removeAttribute('aria-current');
       }
       // Keep the workbench transport and chart controls unobstructed.
-      const lab = document.getElementById('lab').getBoundingClientRect();
-      top.hidden = scrollY <= 600 || (lab.top < innerHeight && lab.bottom > innerHeight - 90);
+      const lab = bench?.getBoundingClientRect();
+      top.hidden = scrollY <= 600 || (lab && lab.top < innerHeight && lab.bottom > innerHeight - 90);
     });
   }
   window.addEventListener('scroll', track, {passive: true});
   window.addEventListener('resize', track);
   document.addEventListener('DOMContentLoaded', track);
   track();
+
+  if (!bench) return;
 
   // Reuse the buttons so advancing a scene preserves keyboard focus and scroll.
   window.CZLModuleList = function (modules, current, select, completed) {

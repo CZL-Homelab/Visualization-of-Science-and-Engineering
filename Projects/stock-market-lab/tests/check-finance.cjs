@@ -139,6 +139,7 @@ ok('IPO issuance: proceeds go to the company, founders are diluted, EPS falls', 
   near(r.postShares, 1.2e8);
   near(r.postValue, 1.2e9);
   near(r.dilutionPct, 16.666666, 1e-3);
+  near(0.45 * r.founderStakeAfter, 37.5); // A6: 45 million old shares out of 120 million
   near(r.epsAfter, 0.833333, 1e-5);
   near(r.pe, 12);
 });

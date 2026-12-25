@@ -23,17 +23,26 @@ def script(name, attrs=''):
     return f'<script{attrs}>\n' + asset(name).replace('</script', '<\\/script') + '\n</script>'
 
 
+def header_markup(cn, en, links, icon, catalog=False):
+    header = (ROOT / 'site/lab-header.html').read_text(encoding='utf-8')
+    header = re.sub(r'^ *<!-- LAB_ONLY -->\n(.*?)^ *<!-- /LAB_ONLY -->\n',
+                    '' if catalog else r'\1', header, flags=re.DOTALL | re.MULTILINE)
+    return (header.replace('{{NAME}}', cn).replace('{{ENGLISH}}', en)
+            .replace('{{NAV}}', links.strip()).replace('{{ICON}}', icon)
+            .replace('{{SKIP_TARGET}}', '#projects' if catalog else '#lab')
+            .replace('{{SKIP_TEXT}}', '跳到项目目录' if catalog else '跳到实验台'))
+
+
 def lab_navigation(slug, links, icon):
     projects = json.loads((ROOT / 'site/projects.json').read_text(encoding='utf-8'))
     cards = []
-    header = (ROOT / 'site/lab-header.html').read_text(encoding='utf-8')
+    header = None
     for i, project in enumerate(projects, 1):
         key = project['slug']
         cn, en = map(escape, project['title'].split(' · '))
         current = key == slug
         if current:
-            header = (header.replace('{{NAME}}', cn).replace('{{ENGLISH}}', en)
-                      .replace('{{NAV}}', links.strip()).replace('{{ICON}}', icon))
+            header = header_markup(cn, en, links, icon)
         href = './index.html' if current else f'../{escape(key)}/index.html'
         class_name = 'dir-card current' if current else 'dir-card'
         mark = ' aria-current="page"' if current else ''
@@ -42,7 +51,7 @@ def lab_navigation(slug, links, icon):
   <span class="dir-num">{i:02d}</span><span class="dir-tag">{tag}</span>
   <h3>{cn}</h3><p>{escape(project['summary'])}</p>
 </a>''')
-    if '{{NAME}}' in header:
+    if not header:
         raise ValueError(f'Unregistered lab: {slug}')
     directory = '''<section class="lab-directory" aria-labelledby="labDirectoryTitle">
   <div class="dir-head">
@@ -70,7 +79,12 @@ def embed_experience(html: str, slug: str) -> str:
         '<!-- SHARED_EXPERIENCE -->': '<style>\n' + asset('entry.css') + '\n</style>\n'
                                      + script('entry.js', f' data-lab="{slug}"'),
     }
-    if slug != 'catalog':
+    if slug == 'catalog':
+        links = '<a href="#projects">项目目录</a>\n    <a href="#contribute">参与贡献</a>'
+        replacements['<!-- CATALOG_HEADER -->'] = header_markup(
+            '科学与工程可视化', 'CZL-Homelab / Open Visual Lab', links, 'assets/icon.svg', catalog=True)
+        replacements['<!-- LAB_CONTROLS -->'] = script('lab-shell.js', ' data-project="catalog"')
+    else:
         icon = 'data:image/svg+xml;base64,' + base64.b64encode((ROOT / 'assets/icon.svg').read_bytes()).decode('ascii')
         nav = re.findall(r'<!-- LAB_NAV -->(.*?)<!-- /LAB_NAV -->', html, re.DOTALL)
         if len(nav) != 1:

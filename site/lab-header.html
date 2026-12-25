@@ -1,9 +1,11 @@
-<a class="skip" href="#lab">跳到实验台</a>
+<a class="skip" href="{{SKIP_TARGET}}">{{SKIP_TEXT}}</a>
 <header class="lab-bar">
+  <!-- LAB_ONLY -->
   <a class="backlink" href="../index.html#projects" aria-label="返回 Lab Projects 项目目录">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
     <span>Lab Projects</span>
   </a>
+  <!-- /LAB_ONLY -->
   <a class="lab-brand" href="#top" aria-label="回到页首">
     <img src="{{ICON}}" alt="" width="34" height="34">
     <span>{{NAME}}<small lang="en">{{ENGLISH}}</small></span>
@@ -20,9 +22,11 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20.7 14.4A9 9 0 0 1 9.6 3.3a9 9 0 1 0 11.1 11.1Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g></svg>
       <span class="theme-label">浅色</span>
     </button>
+    <!-- LAB_ONLY -->
     <button id="downloadPage" type="button" aria-label="下载离线网页" title="下载单文件离线网页">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
       <span>离线下载</span>
     </button>
+    <!-- /LAB_ONLY -->
   </div>
 </header>
