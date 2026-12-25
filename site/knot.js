@@ -1,6 +1,6 @@
-/* An interactive torus knot for the catalog. No scene loop or external assets.
-   All three presets have coprime winding numbers, so each is a single curve. */
-(function () {
+/* Shared orthographic stage for the catalog. All three knot presets have
+   coprime winding numbers, so each is a single curve. */
+const geometry = (function () {
   'use strict';
   const tau = Math.PI * 2;
   const along = 480, around = 32;
@@ -51,24 +51,31 @@
     const y = [Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)];
     const z = cross(x, y);
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    for (const v of shape.path) {
-      const u = dot(v, x), t = dot(v, y);
+    // Knots have a constant tube radius. For a cutaway use all the vertices
+    // so that a protruding axle or nozzle stays in frame at every angle.
+    const count = shape.path ? shape.path.length : shape.vertices.length / 9;
+    for (let i=0; i<count; i++) {
+      const v = shape.path ? shape.path[i] : shape.vertices, j = shape.path ? 0 : 9*i;
+      const u = v[j]*x[0]+v[j+1]*x[1]+v[j+2]*x[2];
+      const t = v[j]*y[0]+v[j+1]*y[1]+v[j+2]*y[2];
       x1 = Math.min(x1, u); x2 = Math.max(x2, u);
       y1 = Math.min(y1, t); y2 = Math.max(y2, t);
     }
-    const scale = Math.min((w - 36) / (x2 - x1 + 2 * shape.tube), (h - 98) / (y2 - y1 + 2 * shape.tube));
+    const diameter = 2 * (shape.tube || 0);
+    const scale = Math.min((w - 36) / (x2 - x1 + diameter), (h - 114) / (y2 - y1 + diameter));
     return { x, y, z, scale, cx: (x2 + x1) / 2, cy: (y2 + y1) / 2 };
   }
 
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { knot, project, along, around };
-    return;
-  }
-  const view = document.getElementById('knotView');
+  return { knot, project, along, around, dot };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = geometry;
+
+function createStage(view) {
+  const { project, along, around, dot } = geometry;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   view.append(canvas);
-  let shape = knot(2, 3);
+  let shape;
   let yaw = 0, pitch = 0, queued = false;
 
   // Engraved bands use the surface coordinates, so the material follows
@@ -89,18 +96,26 @@
       layout(location=2) in vec2 uv;
       uniform mat3 axes;
       uniform vec4 frame;
+      layout(location=3) in vec3 paint;
+      out vec3 baseColor;
+      out vec2 screen;
       out vec3 n;
       out vec2 st;
       out float depth;
       void main(){
         vec3 point = position * axes;
         n = normal * axes;
+        baseColor = paint;
         st = uv;
         depth = point.z;
-        gl_Position = vec4((point.xy - frame.xy) * frame.zw, -0.25 * point.z, 1.0);
+        screen = (point.xy - frame.xy) * frame.zw;
+        gl_Position = vec4(screen, -0.25 * point.z, 1.0);
       }`);
     attach(gl.FRAGMENT_SHADER, `
       precision highp float;
+      uniform bool miniature;
+      in vec3 baseColor;
+      in vec2 screen;
       in vec3 n;
       in vec2 st;
       in float depth;
@@ -111,11 +126,25 @@
       }
       void main(){
         vec3 N = normalize(n);
+        if (miniature && N.z < 0.0) N = -N;
         float twist = st.y - 2.0 * st.x;
         float key = max(0.0, dot(N, normalize(vec3(-0.58,0.82,0.55))));
         float edge = pow(1.0 - max(0.0, N.z), 3.2);
         float sheen = pow(max(0.0, dot(N, normalize(vec3(-0.19,0.55,0.87)))), 16.0);
         float bounce = pow(max(0.0, dot(N, normalize(vec3(0.56,-0.66,0.63)))), 9.0);
+        if (miniature) {
+          // A broad softbox above and two narrower reflections on the rim.
+          float fill = max(0.0,dot(N,normalize(vec3(0.8,0.2,0.6))));
+          float strip = pow(max(0.0,dot(N,normalize(vec3(0.68,0.09,0.72)))),38.0);
+          float panel = smoothstep(-0.3,0.8,screen.y - 0.3*screen.x);
+          float reflection = 0.5 + 0.5*cos(7.0*N.y + 2.0*screen.x - screen.y);
+          vec3 lit = baseColor * (0.41 + key*0.55 + fill*0.23 + panel*0.15 + reflection*0.1);
+          lit += vec3(0.29,0.35,0.4)*sheen + vec3(0.24,0.32,0.38)*strip;
+          lit += vec3(0.15,0.22,0.24)*(edge + 0.65*bounce);
+          lit += vec3(0.05,0.073,0.08)*reflection*reflection;
+          result = vec4(lit * (0.68+0.32*smoothstep(-1.6,1.3,depth)), 1.0);
+          return;
+        }
         float copper = band(twist, 0.148);
         float ice = band(twist+0.5, 0.16);
         float rim = band(twist-0.17, 0.012) + band(twist+0.17, 0.012);
@@ -135,22 +164,26 @@
     const axes = gl.getUniformLocation(program, 'axes'), frame = gl.getUniformLocation(program, 'frame');
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shape.indices, gl.STATIC_DRAW);
-    for (let i = 0; i < 3; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, i === 2 ? 2 : 3, gl.FLOAT, false, 32, i * 12);
-    }
+    const miniature = gl.getUniformLocation(program,'miniature');
     let last;
     return function (m, width, height) {
       if (last !== shape) {
         gl.bufferData(gl.ARRAY_BUFFER, shape.vertices, gl.STATIC_DRAW);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shape.indices, gl.STATIC_DRAW);
+        const stride = shape.path ? 32 : 36;
+        gl.uniform1i(miniature, shape.path ? 0 : 1);
+        for (let i=0; i<4; i++) gl.disableVertexAttribArray(i);
+        for (const i of [0,1,shape.path ? 2 : 3]) {
+          gl.enableVertexAttribArray(i);
+          gl.vertexAttribPointer(i, i===2 ? 2 : 3, gl.FLOAT, false, stride, Math.min(i,2)*12);
+        }
         last = shape;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix3fv(axes, false, m.x.concat(m.y, m.z));
       gl.uniform4f(frame, m.cx, m.cy, 2 * m.scale / width, 2 * m.scale / height);
-      gl.drawElements(gl.TRIANGLES, shape.indices.length, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, shape.indices.length, shape.path ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, 0);
     };
   }
 
@@ -160,6 +193,7 @@
   view.append(wire);
   function wireframe(m, w, h) {
     const ctx = wire.getContext('2d');
+    if (!shape.path) return drawMiniature(ctx,shape,m,w,h);
     ctx.setTransform(wire.width / w, 0, 0, wire.height / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
     function line(start, count, stride, color) {
@@ -195,72 +229,82 @@
       const gl = canvas.getContext('webgl2', { alpha: true, antialias: true });
       if (gl) render = surface(gl);
     } catch (error) {
-      console.warn('显示三维线框', error.message);
+      console.warn('切换到 Canvas 投影', error.message);
     }
     schedule();
+  }
+  function draw() {
+    const w = view.clientWidth, h = view.clientHeight;
+    if (!shape || w < 40 || h < 120) return;
+    canvas.hidden = render === wireframe;
+    wire.hidden = !canvas.hidden;
+    const target = canvas.hidden ? wire : canvas;
+    const scale = Math.min(window.devicePixelRatio || 1, target === wire ? 1.25 : 2);
+    if (target.width !== Math.round(w * scale)) target.width = Math.round(w * scale);
+    if (target.height !== Math.round(h * scale)) target.height = Math.round(h * scale);
+    const frame = project(shape, yaw, pitch, w, h);
+    updateAxes(frame);
+    render(frame, w, h);
+    return target;
   }
   function schedule() {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      const w = view.clientWidth, h = view.clientHeight;
-      if (w < 40 || h < 100) return;
-      const scale = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.hidden = render === wireframe;
-      wire.hidden = !canvas.hidden;
-      const target = canvas.hidden ? wire : canvas;
-      if (target.width !== Math.round(w * scale)) target.width = Math.round(w * scale);
-      if (target.height !== Math.round(h * scale)) target.height = Math.round(h * scale);
-      const frame = project(shape, yaw, pitch, w, h);
-      updateAxes(frame);
-      render(frame, w, h);
-    });
+    requestAnimationFrame(() => { queued = false; draw(); });
   }
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault(); render = wireframe; schedule();
   });
   canvas.addEventListener('webglcontextrestored', init);
-  const options = document.querySelectorAll('[data-knot]');
-  for (const option of options) {
-    option.addEventListener('click', () => {
-      const [p, q] = option.dataset.knot.split(',').map(Number);
-      shape = knot(p, q);
-      document.getElementById('winding').textContent = '沿大环 ' + p + ' 圈，绕截面 ' + q + ' 圈';
-      for (const button of options) button.setAttribute('aria-pressed', String(option === button));
-      schedule();
-    });
+  new ResizeObserver(schedule).observe(view);
+  init();
+
+  // Copy only the outgoing frame. Repaint WebGL in this task before taking
+  // the snapshot, so a preserved drawing buffer or a second context isn't needed.
+  let transition;
+  function settle() {
+    if (!transition) return;
+    transition.old.remove();
+    transition.enter.cancel();
+    transition.exit.cancel();
+    transition = null;
+  }
+  function show(next, direction) {
+    settle();
+    let old;
+    if (shape && direction && view.animate) {
+      const current = draw();
+      if (current) {
+        old = document.createElement('canvas');
+        old.setAttribute('aria-hidden','true');
+        old.width = current.width;
+        old.height = current.height;
+        old.getContext('2d').drawImage(current,0,0);
+      }
+    }
+    shape = next;
+    reset();
+    const target = draw();
+    if (!old || !target) return;
+    view.append(old);
+    const options = { duration: 520, fill: 'both', easing: 'cubic-bezier(.35,.06,.19,1)' };
+    const slide = x => 'translateX(' + (x*100) + '%)';
+    const enter = target.animate({transform:[slide(direction),slide(0)]}, options);
+    const exit = old.animate({transform:[slide(0),slide(-direction)]}, options);
+    transition = {old,enter,exit};
+    exit.onfinish = () => { if (transition?.exit === exit) settle(); };
   }
   function reset() {
-    yaw = -0.23; pitch = 0.66;
-    schedule();
+    yaw = shape.pose?.yaw ?? -0.23;
+    pitch = shape.pose?.pitch ?? 0.66;
   }
-  let pointer;
-  view.addEventListener('pointerdown', e => {
-    if (pointer || e.button !== 0) return;
-    view.setPointerCapture(e.pointerId);
-    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw, pitch };
-  });
-  view.addEventListener('pointermove', e => {
-    if (pointer?.id !== e.pointerId) return;
-    yaw = pointer.yaw + (e.clientX - pointer.x) * 0.012;
-    pitch = pointer.pitch + (e.clientY - pointer.y) * 0.012;
-    schedule();
-  });
-  view.addEventListener('lostpointercapture', () => { pointer = null; });
-  view.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key === 'Home') reset();
-    else if (e.key === 'ArrowLeft') yaw -= Math.PI / 12;
-    else if (e.key === 'ArrowRight') yaw += Math.PI / 12;
-    else if (e.key === 'ArrowUp') pitch -= Math.PI / 12;
-    else if (e.key === 'ArrowDown') pitch += Math.PI / 12;
-    else return;
-    e.preventDefault();
-    schedule();
-  });
-  document.getElementById('knotReset').addEventListener('click', reset);
-  new ResizeObserver(schedule).observe(view);
-  reset();
-  init();
-})();
+  function orient(x,y) {
+    yaw = x; pitch = y; schedule();
+  }
+  return {
+    show, settle, orient,
+    angles: () => [yaw,pitch],
+    reset() { settle(); reset(); schedule(); },
+    preset(next) { settle(); shape = next; schedule(); }
+  };
+}

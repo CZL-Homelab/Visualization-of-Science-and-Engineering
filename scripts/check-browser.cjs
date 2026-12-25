@@ -26,7 +26,94 @@ async function checkChrome(page, theme) {
   });
 }
 
+async function checkShowcase(page, fallback = false) {
+  const result = await page.evaluate(async fallback => {
+    const get = s => document.querySelector('.instrument ' + s);
+    const buttons = [...document.querySelectorAll('.instrument button[data-exhibit]')];
+    const current = () => buttons.filter(b => b.getAttribute('aria-current') === 'true')
+      .map(b => b.dataset.exhibit).join();
+    const view = get('#knotView');
+    const press = key => view.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const playback = get('#showPlay').getAttribute('aria-label');
+    const path = [current()];
+    for (const step of ['#showPrev', '#showNext', 'PageDown', 'PageUp']) {
+      if (step.startsWith('#')) get(step).click();
+      else press(step);
+      await frame();
+      path.push(current());
+    }
+    const slides = [];
+    const canvas = () => view.querySelector('canvas:not([hidden])');
+    const images = new Set();
+    // Start at the first project and return to the knot. Require a fresh draw on every switch.
+    for (const button of [...buttons.slice(1), buttons[0]]) {
+      delete canvas().dataset.drawn;
+      button.click();
+      await frame();
+      const link = get('#showLink');
+      if (fallback) images.add(canvas().toDataURL());
+      slides.push({
+        current: current(), caption: get('figcaption').innerText,
+        href: link.checkVisibility() ? link.getAttribute('href') : null,
+        params: get('.params').checkVisibility(),
+        drawn: fallback ? window.hasInk(canvas()) : canvas().dataset.drawn === 'true'
+      });
+    }
+    const axes = () => [...view.querySelectorAll('.axes line')].map(line => line.getAttribute('x2')).join();
+    const initial = axes();
+    press('ArrowRight');
+    await frame();
+    const rotated = axes() !== initial;
+    press('Home');
+    await frame();
+    return { playback, path, slides, rotated, restored: axes() === initial, images: images.size };
+  }, fallback);
+  assert.equal(result.playback, '开始自动轮播', 'Reduced motion should start paused');
+  if (fallback) assert.equal(result.images, projects.length + 1, 'Expected distinct fallback views');
+  assert.deepEqual(result.path, ['knot', projects.at(-1).slug, 'knot', projects[0].slug, 'knot']);
+  assert.ok(result.rotated && result.restored, 'Arrow rotation and Home reset');
+  assert.deepEqual(result.slides.map(s => s.current), [...projects.map(p => p.slug), 'knot']);
+  result.slides.forEach((slide, i) => {
+    const p = projects[i];
+    assert.ok(slide.caption.includes(p ? p.showcase.name : '环面结'), slide.current);
+    assert.equal(slide.href, p ? p.slug + '/index.html#' + (p.showcase.anchor || p.highlight.anchor) : null);
+    assert.equal(slide.params, !p);
+    assert.ok(slide.drawn, 'Missing render for ' + slide.current);
+  });
+  console.log('PASS showcase', fallback ? 'without WebGL' : 'WebGL', result.slides.length, 'exhibits');
+}
+
+async function checkAutoplay(page) {
+  await page.send('Emulation.setEmulatedMedia', { features: [
+    { name: 'prefers-reduced-motion', value: 'no-preference' }
+  ] });
+  await page.open('');
+  const result = await page.evaluate(async () => {
+    const track = document.querySelector('.show-track');
+    const active = () => track.querySelector('[aria-current=true]').dataset.exhibit;
+    const play = document.getElementById('showPlay');
+    const first = active();
+    const next = await new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (active() === first) return;
+        clearTimeout(timeout);
+        observer.disconnect();
+        resolve(active());
+      });
+      const timeout = setTimeout(() => { observer.disconnect(); resolve(null); }, 10500);
+      observer.observe(track, { attributes:true, subtree:true, attributeFilter:['aria-current'] });
+    });
+    const sliding = [...document.querySelectorAll('#knotView canvas')].filter(c => c.getAnimations().length).length;
+    play.click();
+    return { first, next, sliding, paused: play.getAttribute('aria-label') };
+  });
+  assert.deepEqual(result, { first:'knot', next:projects[0].slug, sliding:2, paused:'开始自动轮播' });
+  console.log('PASS automatic showcase slide and pause');
+}
+
 async function checkCatalog(page) {
+  await checkShowcase(page);
   const result = await page.evaluate(async () => {
     const cards = [...document.querySelectorAll('.project-card')];
     const input = document.getElementById('search');
@@ -212,6 +299,7 @@ async function checkFallbacks(page) {
     return window.hasInk(wire);
   }), 'Missing wireframe');
   console.log('PASS catalog wireframe');
+  await checkShowcase(page, true);
   await page.open('motor-lab', '#lab');
   const steps = await page.evaluate(async () => {
     const el = s => document.querySelector(s);
@@ -291,5 +379,7 @@ withChrome(async page => {
       console.log('PASS', width, theme, project.slug);
     }
   }
+  await checkAutoplay(page);
+  await page.viewport(390, 844, 'light');
   await checkFallbacks(page);
 }).catch(err => { console.error(err); process.exitCode = 1; });
