@@ -1,6 +1,8 @@
 # 更新记录 / Changelog
 
-## 未发布 / Unreleased
+## 2026-12-25 · 实验室界面与三维演示升级 / Lab interface and 3D updates
+
+[PR #11](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/11) · [`1a05d0f`](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/commit/1a05d0fe3ad2ff2d19686bb1a1af7a83adeedac1) · [GitHub Pages](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/runs/51726160872) · [线上目录 / Live catalog](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/)
 
 ### 目录与五个实验室
 
@@ -10,6 +12,7 @@
 - 聚变改进偏滤器、人物比例和镜头取景。概念电站区分各回路并可单独追踪流向，微观反应支持静态分步。ITER 保持独立的实验装置定位。
 - 股票实验室增加可选档的五档累计深度与键盘操作。修复 K 线手柄重合、讲解状态和导入来源切换，核对 66 幕内容。
 - 新增目录几何、视角、离线浏览器与无 WebGL 检查。四个三维实验室随单文件内嵌完整 Three.js MIT 许可，并用 Web Crypto 生成对象标识。股票和精馏按原文显示导入文件名。
+- 合并后，CodeQL 将主分支原有 45 条告警全部标记为已修复。正式站点的 36 个地址均返回 HTTP 200，内容与本地构建一致。
 
 ### Catalog and five labs
 
@@ -19,6 +22,7 @@
 - Fusion improves the divertor, scale reference, camera fit and paused reaction steps. Trace separate loops in a conceptual power plant, distinct from ITER.
 - Stock adds selectable cumulative depth. The 66 scenes include fixes for coincident OHLC handles, tour state and imported data labels.
 - Geometry and offline browser checks exercise camera fits, navigation and fallback without WebGL. Standalone 3D labs include the full Three.js MIT license and use Web Crypto for object IDs. Stock and Distillation display imported filenames literally.
+- After the merge, CodeQL marked all 45 previous main-branch alerts as fixed. All 36 live URLs returned HTTP 200 and matched the local build byte for byte.
 
 ## 2026-12-02 · 新增 Distillation Lab 精馏原理实验室与 Pages 工作流升级
 
