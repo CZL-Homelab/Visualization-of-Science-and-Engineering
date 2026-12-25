@@ -1,6 +1,8 @@
 # 更新记录 / Changelog
 
-## 未发布 / Unreleased
+## 2026-12-25 · 首页三维橱窗 / Interactive 3D showcase
+
+[PR #13](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/pull/13) · [`633690e`](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/commit/633690eec95f2ec741c5f301ddae2607a92dad3c) · [GitHub Pages](https://github.com/CZL-Homelab/Visualization-of-Science-and-Engineering/actions/runs/51794870840) · [线上橱窗 / Live showcase](https://czl-homelab.github.io/Visualization-of-Science-and-Engineering/)
 
 - 首页三维橱窗保留环面结和三种绕数，新增无刷电机剖面、模拟 K 线、卷式反渗透膜、托卡马克和筛板精馏塔。每 5.5 秒横向轮播，支持暂停、手动选取、旋转与直达实验。开启减少动态效果时默认暂停。新项目按清单增加展品。
 - The homepage showcase keeps the three knot presets and adds a motor cutaway, simulated candlesticks, a spiral-wound membrane, a tokamak and a sieve-tray column. Slides advance every 5.5 seconds. Pause, select, rotate and open the corresponding experiment. Reduced motion starts paused. Each registered project adds one exhibit.
