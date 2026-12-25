@@ -175,7 +175,7 @@
 
   function mount(ctx) {
     var stage = ctx.stage, panel = ctx.panel;
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = JSON.parse(JSON.stringify(DEFAULT));
     var cache = {};
     var inst = { c1: null, c2: null, c4: null, c5: null, c6: null };
@@ -1052,7 +1052,7 @@
       if (st.c5Ind === 'rsi') {
         indicator = {
           series: [{ values: rsiVals, color: p.cyan, width: 1.5 }],
-          bands: [{ from: 30, to: 70, color: alpha(p.cyan, 0.05) }],
+          bands: [{ from: 30, to: 70, color: p.cyan, opacity: 0.05 }],
           lines: [
             { value: 70, label: '70 超买', color: p.red, dash: [2, 3] },
             { value: 30, label: '30 超卖', color: p.green, dash: [2, 3] }
@@ -1148,7 +1148,7 @@
             { values: kdj.d, color: p.orange, width: 1.2 },
             { values: kdj.j, color: p.violet, width: 1.1 }
           ],
-          bands: [{ from: 20, to: 80, color: alpha(p.cyan, 0.04) }],
+          bands: [{ from: 20, to: 80, color: p.cyan, opacity: 0.04 }],
           lines: [
             { value: 80, label: '80 超买', color: p.red, dash: [2, 3] },
             { value: 20, label: '20 超卖', color: p.green, dash: [2, 3] }
@@ -1169,7 +1169,7 @@
         var wr = core.wr(data, st.c6WrN);
         indicator = {
           series: [{ values: wr, color: p.cyan, width: 1.5 }],
-          bands: [{ from: -80, to: -20, color: alpha(p.cyan, 0.04) }],
+          bands: [{ from: -80, to: -20, color: p.cyan, opacity: 0.04 }],
           lines: [
             { value: -20, label: '−20 超买', color: p.red, dash: [2, 3] },
             { value: -80, label: '−80 超卖', color: p.green, dash: [2, 3] }

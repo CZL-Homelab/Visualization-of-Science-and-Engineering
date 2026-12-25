@@ -663,22 +663,18 @@ input.invalid{border-color:var(--red)}
 .b2-card>span{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:var(--dim)}
 .b2-card b{font-family:var(--mono);font-size:17px;font-weight:600;line-height:1.25}
 .b2-card small{color:var(--muted);font-size:10.5px;font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.info-strip{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:10px;color:var(--dim);border-bottom:1px solid var(--line-soft);padding:0 2px 7px}
+.info-strip{overflow-wrap:anywhere;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:10px;color:var(--dim);border-bottom:1px solid var(--line-soft);padding:0 2px 7px}
 .info-strip b{color:var(--muted);font-weight:500}
-.ed-host{position:relative;min-height:240px;border:1px solid var(--line-soft);border-radius:10px;background:var(--panel);overflow:hidden}
-.ed-svg{display:block;width:100%;height:100%;touch-action:none;user-select:none}
-.ed-gridline{stroke:var(--grid);stroke-dasharray:3 4}
-.ed-axis{fill:var(--dim);font-family:var(--mono);font-size:9.5px}
-.ed-cap{fill:var(--dim);font-family:var(--mono);font-size:9px;letter-spacing:.12em}
-.ed-label{fill:var(--muted);font-family:var(--mono);font-size:10px}
-.ed-status{fill:var(--muted);font-family:var(--mono);font-size:10px}
-.ed-leader{stroke:var(--line);stroke-dasharray:2 3}
-.ed-chip{fill:var(--panel-3);stroke:var(--line)}
-.ed-chip-text{fill:var(--text);font-family:var(--mono);font-size:10px;text-anchor:middle}
-.ed-handle-label{fill:var(--muted);font-family:var(--mono);font-size:9.5px;text-anchor:end}
-.ed-handle{cursor:ns-resize;outline:none}
-.ed-handle:hover{stroke-width:3.5}
-.ed-handle:focus{stroke:var(--cyan);stroke-width:3.5}
+.ed-host{position:relative;min-height:346px;border:1px solid var(--line-soft);border-radius:10px;background:var(--panel);overflow:hidden}
+.ed-svg{position:absolute;inset:0;display:block;width:100%;height:100%;user-select:none}
+.ed-gridline{stroke:var(--grid-strong);stroke-dasharray:3 4}
+.ed-axis,.ed-cap,.ed-label,.ed-status,.ed-handle-label{fill:var(--muted);font:11.5px var(--mono)}
+.ed-cap{font-weight:560;letter-spacing:.03em}
+.ed-leader{fill:none;stroke:var(--dim);stroke-width:1;opacity:.65}
+.ed-chip{fill:var(--panel-2);stroke:var(--line)}
+.ed-chip-text{fill:var(--text);font:600 13px var(--mono);font-variant-numeric:tabular-nums}
+.ed-handle{color:var(--cyan);touch-action:none;cursor:ns-resize;outline:none}
+.ed-handle:hover .ed-chip,.ed-handle:focus-visible .ed-chip{fill:var(--tint);stroke:var(--cyan);stroke-width:2}
 
 @media (max-width:1100px){
   .flow{grid-template-columns:1fr;gap:6px}
@@ -686,7 +682,6 @@ input.invalid{border-color:var(--red)}
   .flow-arrow{writing-mode:horizontal-tb}
   .b2-cards{grid-template-columns:1fr}
 }
-@media(max-width:600px){.ed-host{overflow:hidden}}
 </style>
 <style>
 /* Shared, finite entrance. Ordinary content is visible without JavaScript. */
@@ -1764,6 +1759,16 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
   /* ---------------- misc ---------------- */
 
+  // Snapshots list each side from its best quote outward. Accumulate
+  // independently, retaining that order even on the descending bid side.
+  function cumulativeDepth(levels) {
+    var total = 0;
+    return levels.map(function (level) {
+      total += level.qty;
+      return { price: level.price, qty: level.qty, cumulative: total };
+    });
+  }
+
   function quantile(values, p) {
     var a = values.slice().sort(function (x, y) { return x - y; });
     if (!a.length) return null;
@@ -1798,6 +1803,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     capWeightedLevel: capWeightedLevel, etfNAV: etfNAV, premiumPct: premiumPct,
     aggregate: aggregate, bucketStart: bucketStart, periodLabel: periodLabel,
     validateOHLC: validateOHLC, candleType: candleType, candleAnatomy: candleAnatomy,
+    cumulativeDepth: cumulativeDepth,
     aggregateStats: aggregateStats, quantile: quantile, correlation: correlation,
     INTRADAY: INTRADAY, PERIODS: PERIODS, PERIOD_LABEL: PERIOD_LABEL, isValidNum: isValidNum
   };
@@ -3193,8 +3199,16 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
   function spacer(h) { var d = el('div'); d.style.height = (h || 6) + 'px'; return d; }
 
+  // File names and parser messages are user text, including when inserted
+  // into status messages with static emphasis or controls.
+  function escapeText(value) {
+    var span = document.createElement('span');
+    span.textContent = String(value);
+    return span.innerHTML;
+  }
+
   SM.ui = {
-    el: el, clear: clear, fmt: fmt, onChange: onChange,
+    escapeText: escapeText, el: el, clear: clear, fmt: fmt, onChange: onChange,
     section: section, slider: slider, select: select, seg: seg, check: check, number: number,
     metrics: metrics, formula: formula, note: note, warn: warn, ok: ok,
     table: table, button: button, row: row, legend: legend, reset: reset, download: download, spacer: spacer
@@ -3205,8 +3219,8 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 <script>
 /* Stock Market Lab — canvas chart library.
  *
- * Three instruments share one surface: candlesticks (with volume + one
- * indicator pane), multi-series line charts, bars and a donut. Everything is
+ * Candlesticks, line charts, bars, order book depth and donuts share a
+ * common surface. Everything is
  * drawn with Canvas 2D, sized by ResizeObserver and re-themed on `sm:theme`.
  */
 (function () {
@@ -3238,6 +3252,17 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       yellow: cssv('--yellow', '#d9c069')
     };
   }
+  // Chart options can live for many theme changes. Keep CSS tokens for
+  // legends and resolve them to the current palette at canvas paint time.
+  var tokens = {}, tokenKeys = {};
+  Object.keys(palette()).forEach(function (key) {
+    var prop = key.replace(/[A-Z0-9]/g, function (ch) { return '-' + ch.toLowerCase(); });
+    tokens[key] = 'var(--' + prop + ')';
+    tokenKeys[tokens[key]] = key;
+  });
+  function paint(color, p) {
+    return tokenKeys[color] ? p[tokenKeys[color]] : color;
+  }
   function colorsFor(market, p) {
     return market === 'us' ? { up: p.green, down: p.red } : { up: p.red, down: p.green };
   }
@@ -3263,7 +3288,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
   function base(host, opts) {
     host.classList.add('chart');
     host.innerHTML = '';
-    host.style.touchAction = 'none';
+    host.style.touchAction = 'pan-y pinch-zoom';
     if (opts.label) { host.setAttribute('role', 'img'); host.setAttribute('aria-label', opts.label); }
     var canvas = document.createElement('canvas');
     host.appendChild(canvas);
@@ -3272,11 +3297,17 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     host.appendChild(tip);
     var ctx = canvas.getContext('2d');
     var api = { host: host, canvas: canvas, tip: tip, ctx: ctx, W: 0, H: 0, dpr: 1 };
+    var events = new AbortController();
+    api.signal = events.signal;
     api.resize = function () {
-      var r = host.getBoundingClientRect();
-      api.W = Math.max(80, Math.round(r.width));
-      api.H = Math.max(80, Math.round(r.height));
-      api.dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      if (events.signal.aborted) return;
+      var width = host.clientWidth, height = host.clientHeight;
+      var dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      if (!width || !height) { api.W = api.H = 0; return; }
+      if (api.W === width && api.H === height && api.dpr === dpr) return;
+      api.W = width;
+      api.H = height;
+      api.dpr = dpr;
       canvas.width = Math.round(api.W * api.dpr);
       canvas.height = Math.round(api.H * api.dpr);
       ctx.setTransform(api.dpr, 0, 0, api.dpr, 0, 0);
@@ -3295,6 +3326,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     };
     api.hideTip = function () { tip.classList.remove('on'); };
     api.destroy = function () {
+      events.abort();
       if (api.ro) api.ro.disconnect();
       var i = instances.indexOf(api);
       if (i >= 0) instances.splice(i, 1);
@@ -3305,13 +3337,12 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     api.ro = ro;
     instances.push(api);
     api.resize();
-    setTimeout(function () { api.resize(); }, 40);
     return api;
   }
 
   function pos(api, e) {
     var r = api.canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: (e.clientX - r.left) * api.W / r.width, y: (e.clientY - r.top) * api.H / r.height };
   }
 
   function timeAxisLabel(t, spanMs) {
@@ -3338,7 +3369,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
     function len() { return st.candles.length; }
     function fit() {
-      var maxCount = Math.max(o.minCount, len());
+      var maxCount = Math.max(1, len());
       st.count = clamp(st.count, Math.min(o.minCount, maxCount), maxCount);
       st.start = clamp(st.start, 0, Math.max(0, len() - st.count));
     }
@@ -3390,6 +3421,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     }
 
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, g = geom();
       ctx.clearRect(0, 0, g.W, g.H);
       if (!len()) {
@@ -3407,7 +3439,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       var cw = st.candles, pcol = colorsFor(st.market, p);
 
       // price grid + right labels
-      ctx.font = font(9.5);
+      ctx.font = font(10.5);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       for (var k = 0; k <= 4; k++) {
@@ -3499,7 +3531,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       // overlays
       st.overlays.forEach(function (ov) {
         if (!ov.values) return;
-        ctx.strokeStyle = ov.color || p.cyan;
+        ctx.strokeStyle = paint(ov.color, p) || p.cyan;
         ctx.lineWidth = ov.width || 1.1;
         ctx.setLineDash(ov.dash || []);
         ctx.beginPath();
@@ -3518,12 +3550,12 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       if (st.indicator && g.indH > 20) drawIndicator(g, vis, bw, p, ctx);
 
       // markers
-      ctx.font = font(9.5);
+      ctx.font = font(11, 600);
       st.markers.forEach(function (m) {
         if (m.index < st.start || m.index >= st.start + n) return;
         var mx = xAt(m.index);
         var my = y(m.price != null ? m.price : cw[m.index].h);
-        var col = m.color || p.cyan;
+        var col = paint(m.color, p) || p.cyan;
         ctx.fillStyle = col;
         ctx.beginPath();
         if (m.dir === 'down') {
@@ -3536,7 +3568,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
           ctx.textAlign = mx > g.R - 60 ? 'right' : 'left';
           ctx.textBaseline = 'middle';
           var tx = mx + (ctx.textAlign === 'right' ? -7 : 7);
-          var ty = my + (m.dir === 'down' ? 14 : -14);
+          var ty = clamp(my + (m.dir === 'down' ? -14 : 14), g.T + 3, g.priceB - 7);
           ctx.lineWidth = 3; ctx.strokeStyle = p.panel; ctx.strokeText(m.text, tx, ty);
           ctx.fillStyle = col; ctx.fillText(m.text, tx, ty);
         }
@@ -3554,14 +3586,14 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
           ctx.setLineDash([]);
           ctx.fillStyle = p.panel3;
           roundRect(ctx, g.W - 54, hy - 7, 50, 14, 3); ctx.fill();
-          ctx.fillStyle = p.text; ctx.font = font(9.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = p.text; ctx.font = font(10.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(hp.toFixed(2), g.W - 29, hy);
         }
         var c = cw[st.hover.index];
         if (c) {
           var lb = c.label || timeAxisLabel(c.t, span);
           ctx.setLineDash([]);
-          ctx.font = font(9.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = font(10.5); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           var lw = ctx.measureText(lb).width + 12;
           var lx = clamp(hx, g.L + lw / 2, g.R - lw / 2);
           ctx.fillStyle = p.panel3;
@@ -3590,12 +3622,14 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       ctx.beginPath(); ctx.moveTo(g.L, Math.round(g.indT) + 0.5); ctx.lineTo(g.R, Math.round(g.indT) + 0.5); ctx.stroke();
       (ind.bands || []).forEach(function (band) {
         var y1 = y(band.to), y2 = y(band.from);
-        ctx.fillStyle = band.color || 'rgba(91,200,190,.05)';
+        ctx.fillStyle = paint(band.color, p) || 'rgba(91,200,190,.05)';
+        ctx.globalAlpha = band.opacity == null ? 1 : band.opacity;
         ctx.fillRect(g.L, Math.min(y1, y2), g.plotW, Math.abs(y2 - y1));
+        ctx.globalAlpha = 1;
       });
       (ind.lines || []).forEach(function (line) {
         var ly = Math.round(y(line.value)) + 0.5;
-        ctx.strokeStyle = line.color || p.gridStrong; ctx.setLineDash(line.dash || [2, 3]);
+        ctx.strokeStyle = paint(line.color, p) || p.gridStrong; ctx.setLineDash(line.dash || [2, 3]);
         ctx.beginPath(); ctx.moveTo(g.L, ly); ctx.lineTo(g.R, ly); ctx.stroke();
         ctx.setLineDash([]);
         if (line.label) { ctx.fillStyle = p.dim; ctx.font = font(9); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(line.label, g.L + 3, ly - 1); }
@@ -3615,7 +3649,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
           }
           return;
         }
-        ctx.strokeStyle = s.color || p.cyan;
+        ctx.strokeStyle = paint(s.color, p) || p.cyan;
         ctx.lineWidth = s.width || 1;
         ctx.beginPath();
         var on = false;
@@ -3665,6 +3699,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       var canvas = b.canvas;
       canvas.style.cursor = 'crosshair';
       canvas.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse') host.focus({ preventScroll: true });
         canvas.setPointerCapture(e.pointerId);
         var pt = pos(b, e);
         st.drag = { x: pt.x, start: st.start };
@@ -3707,6 +3742,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         if (o.onHover) o.onHover(null, null);
       });
       canvas.addEventListener('wheel', function (e) {
+        if (document.activeElement !== host || !len() || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
         var pt = pos(b, e), g = geom();
         var anchor = st.start + (pt.x - g.L) / (g.plotW / st.count);
@@ -3716,17 +3752,18 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         draw();
       }, { passive: false });
       canvas.addEventListener('dblclick', function () {
-        st.count = Math.min(o.visibleCount, len());
+        st.count = Math.max(1, Math.min(o.visibleCount, len()));
         st.start = Math.max(0, len() - st.count);
         draw();
       });
       host.tabIndex = 0;
+      host.setAttribute('aria-description', '拖动或用左右键平移。点击后滚轮缩放，也可使用加减键。双击复位。');
       host.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowLeft') { st.start = clamp(st.start - Math.max(1, Math.round(st.count / 10)), 0, Math.max(0, len() - st.count)); draw(); e.preventDefault(); }
         if (e.key === 'ArrowRight') { st.start = clamp(st.start + Math.max(1, Math.round(st.count / 10)), 0, Math.max(0, len() - st.count)); draw(); e.preventDefault(); }
         if (e.key === '+' || e.key === '=') { st.count = clamp(Math.round(st.count * 0.85), Math.min(o.minCount, len()), len()); fit(); draw(); e.preventDefault(); }
         if (e.key === '-') { st.count = clamp(Math.round(st.count * 1.18), Math.min(o.minCount, len()), len()); st.start = Math.max(0, len() - st.count); draw(); e.preventDefault(); }
-      });
+      }, { signal: b.signal });
     }
 
     b.redraw = draw;
@@ -3764,6 +3801,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       draw();
     }
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, W = b.W, H = b.H;
       ctx.clearRect(0, 0, W, H);
       var L = 8, R = W - 54, T = 8, B = H - 20;
@@ -3781,7 +3819,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       if (hi === lo) { hi += 1; lo -= 1; }
       var y = function (v) { return T + (hi - v) / (hi - lo) * (B - T); };
       var x = function (i) { return L + (n <= 1 ? (R - L) / 2 : i / (n - 1) * (R - L)); };
-      ctx.font = font(9.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.font = font(10.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (var k = 0; k <= 4; k++) {
         var vv = lo + (hi - lo) * k / 4, yy = Math.round(y(vv)) + 0.5;
         ctx.strokeStyle = p.grid; ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(R, yy); ctx.stroke();
@@ -3794,12 +3832,13 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       }
       st.bands.forEach(function (band) {
         var y1 = y(band.to), y2 = y(band.from);
-        ctx.fillStyle = band.color; ctx.fillRect(L, Math.min(y1, y2), R - L, Math.abs(y2 - y1));
+        ctx.fillStyle = paint(band.color, p); ctx.fillRect(L, Math.min(y1, y2), R - L, Math.abs(y2 - y1));
       });
       st.series.forEach(function (s) {
         if (s.area) {
           var grd = ctx.createLinearGradient(0, T, 0, B);
-          grd.addColorStop(0, s.color + '33'); grd.addColorStop(1, s.color + '00');
+          var color = paint(s.color, p);
+          grd.addColorStop(0, color + '33'); grd.addColorStop(1, color + '00');
           ctx.fillStyle = grd; ctx.beginPath();
           var first = true;
           for (var i = 0; i < s.values.length; i++) { if (s.values[i] == null) continue; if (first) { ctx.moveTo(x(i), y(s.values[i])); first = false; } else ctx.lineTo(x(i), y(s.values[i])); }
@@ -3807,7 +3846,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
             ctx.lineTo(x(s.values.length - 1), y(0)); ctx.lineTo(x(0), y(0)); ctx.closePath(); ctx.fill();
           }
         }
-        ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.4; ctx.setLineDash(s.dash || []);
+        ctx.strokeStyle = paint(s.color, p); ctx.lineWidth = s.width || 1.4; ctx.setLineDash(s.dash || []);
         ctx.beginPath();
         var on = false;
         for (var j = 0; j < s.values.length; j++) {
@@ -3815,12 +3854,12 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
           if (!on) { ctx.moveTo(x(j), y(s.values[j])); on = true; } else ctx.lineTo(x(j), y(s.values[j]));
         }
         ctx.stroke(); ctx.setLineDash([]);
-        if (s.dots) s.values.forEach(function (v, i) { if (v == null) return; ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x(i), y(v), 2, 0, 7); ctx.fill(); });
+        if (s.dots) s.values.forEach(function (v, i) { if (v == null) return; ctx.fillStyle = paint(s.color, p); ctx.beginPath(); ctx.arc(x(i), y(v), 2, 0, 7); ctx.fill(); });
       });
       st.markers.forEach(function (m) {
         var mx = x(m.i), my = y(m.value);
-        ctx.fillStyle = m.color || p.cyan; ctx.beginPath(); ctx.arc(mx, my, 3, 0, 7); ctx.fill();
-        if (m.text) { ctx.font = font(9.5); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(m.text, mx + 5, my - 4); }
+        ctx.fillStyle = paint(m.color, p) || p.cyan; ctx.beginPath(); ctx.arc(mx, my, 3, 0, 7); ctx.fill();
+        if (m.text) { ctx.font = font(10.5); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(m.text, mx + 5, my - 4); }
       });
       ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = p.dim;
       var step = Math.max(1, Math.ceil(n / 6));
@@ -3870,6 +3909,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       draw();
     }
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, W = b.W, H = b.H;
       ctx.clearRect(0, 0, W, H);
       var L = 8, R = W - 50, T = 22, B = H - 20;
@@ -3879,7 +3919,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       var hi = Math.max(0, Math.max.apply(null, st.values));
       if (hi === lo) hi = lo + 1;
       var y = function (v) { return T + (hi - v) / (hi - lo) * (B - T); };
-      ctx.font = font(9.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.font = font(10.5); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (var k = 0; k <= 4; k++) {
         var vv = lo + (hi - lo) * k / 4, yy = Math.round(y(vv)) + 0.5;
         ctx.strokeStyle = p.grid; ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(R, yy); ctx.stroke();
@@ -3892,7 +3932,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         var bx = x0 + i * bw + bw / 2;
         var barW = Math.min(bw * 0.58, 48);
         var y0 = y(0), y1 = y(v);
-        ctx.fillStyle = st.colors[i] || o.color || (v >= 0 ? p.cyan : p.red);
+        ctx.fillStyle = paint(st.colors[i] || o.color, p) || (v >= 0 ? p.cyan : p.red);
         ctx.globalAlpha = st.hover === i ? 1 : 0.82;
         ctx.fillRect(bx - barW / 2, Math.min(y0, y1), Math.max(1, barW), Math.max(1, Math.abs(y1 - y0)));
         ctx.globalAlpha = 1;
@@ -3933,13 +3973,18 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     var st = { segments: [], hover: -1, center: o.center || null };
     function setData(d) { st.segments = d.segments || []; if (d.center !== undefined) st.center = d.center; draw(); }
     function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
       var p = palette(), ctx = b.ctx, W = b.W, H = b.H;
       ctx.clearRect(0, 0, W, H);
       var segs = st.segments, total = segs.reduce(function (s, x) { return s + Math.max(0, x.value); }, 0);
       if (!total) { ctx.fillStyle = p.dim; ctx.font = font(12); ctx.textAlign = 'center'; ctx.fillText('暂无数据', W / 2, H / 2); return; }
-      var wide = W > 360;
-      var cx = wide ? W * 0.28 : W / 2, cy = wide ? H / 2 : H * 0.42;
-      var rad = Math.min(wide ? W * 0.21 : H * 0.3, H * 0.3, 118);
+      var wide = W >= 282 || H < 220;
+      var rows = Math.max(1, segs.length);
+      var details = wide && H >= rows * 33 + 12 && W >= 315;
+      var rowH = Math.min(details ? 36 : 22, (H - 16) / rows);
+      var cx = wide ? W * 0.25 : W / 2;
+      var cy = wide ? H / 2 : Math.max(38, (H - rows * rowH) / 2);
+      var rad = Math.min(wide ? W * 0.21 : W * 0.4, cy - 9, 128);
       var inner = rad * 0.62;
       var start = -Math.PI / 2;
       segs.forEach(function (s, i) {
@@ -3948,31 +3993,29 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         ctx.arc(cx, cy, st.hover === i ? rad + 3 : rad, start, start + ang);
         ctx.arc(cx, cy, inner, start + ang, start, true);
         ctx.closePath();
-        ctx.fillStyle = s.color;
+        ctx.fillStyle = paint(s.color, p);
         ctx.globalAlpha = st.hover === -1 || st.hover === i ? 1 : 0.55;
         ctx.fill();
         ctx.globalAlpha = 1;
         start += ang;
       });
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = p.text; ctx.font = font(16, 600);
-      ctx.fillText(st.center ? st.center.value : '', cx, cy - 6);
-      ctx.fillStyle = p.dim; ctx.font = font(9);
-      ctx.fillText(st.center ? st.center.label : '', cx, cy + 14);
+      ctx.fillStyle = p.text; ctx.font = font(Math.min(16, Math.max(11, inner * 0.32)), 600);
+      ctx.fillText(st.center ? st.center.value : '', cx, cy - 6, inner * 1.78);
+      ctx.fillStyle = p.muted; ctx.font = font(10);
+      ctx.fillText(st.center ? st.center.label : '', cx, cy + 11, inner * 1.72);
       var lx = wide ? W * 0.52 : 10;
-      var rowH = wide ? 34 : 22;
-      var ly = wide ? Math.max(26, cy - (segs.length - 1) * rowH / 2) : H * 0.78;
+      var ly = wide ? cy - (rows - 1) * rowH / 2 - (details ? 6 : 0) : H - rows * rowH + rowH / 2 - 3;
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = font(10);
       segs.forEach(function (s, i) {
-        if (!wide && i > 3) return;
         var yy = ly + i * rowH;
-        ctx.fillStyle = s.color; ctx.fillRect(lx, yy - 4, 9, 9);
+        ctx.fillStyle = paint(s.color, p); ctx.fillRect(lx, yy - 4, 9, 9);
         ctx.fillStyle = p.text;
         var label = s.label + ' ' + (s.value / total * 100).toFixed(1) + '%';
-        ctx.fillText(label, lx + 15, yy);
-        if (wide) {
+        ctx.fillText(label, lx + 15, yy, W - lx - 20);
+        if (details) {
           ctx.fillStyle = p.dim; ctx.font = font(10);
-          ctx.fillText(s.display || '', lx + 15, yy + 13);
+          ctx.fillText(s.display || '', lx + 15, yy + 13, W - lx - 20);
           ctx.font = font(10);
         }
       });
@@ -4004,8 +4047,159 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
   }
 
   /* =========================================================
-   *  Histogram helper
+   *  Five-level depth and single-level bars
    * ========================================================= */
+  // Input order is best quote first on each side. Screen order is increasing
+  // price, with a real gap for the spread. Changes occur at the quote itself.
+  function depth(host, options) {
+    var o = Object.assign({ label: '模拟五档深度', tick: 0.01 }, options);
+    var b = base(host, o), rows = [], index = -1, mode = 'cumulative';
+    var x = function () { return 0; };
+    host.tabIndex = 0;
+    host.setAttribute('role', 'slider');
+    host.setAttribute('aria-valuemin', '1');
+    host.setAttribute('aria-description', '按价格从低到高排列，方向键选档，Home 和 End 跳至两端。');
+    b.canvas.style.cursor = 'crosshair';
+
+    function setData(snap) {
+      function side(levels, name) {
+        return core.cumulativeDepth(levels).map(function (row, i) {
+          row.label = name + ('一二三四五'[i] || String(i + 1));
+          row.bid = name === '买';
+          return row;
+        });
+      }
+      var previous = rows[index], bids = side(snap.bids, '买');
+      rows = bids.reverse().concat(side(snap.asks, '卖'));
+      var next = previous ? rows.findIndex(function (r) { return r.label === previous.label; }) : -1;
+      host.setAttribute('aria-valuemax', String(Math.max(1, rows.length)));
+      host.setAttribute('aria-disabled', String(!rows.length));
+      select(next < 0 ? Math.max(0, bids.length - 1) : next, true);
+    }
+    function select(i, force) {
+      if (!rows.length) {
+        index = -1;
+        host.setAttribute('aria-valuenow', '1');
+        host.setAttribute('aria-valuetext', '暂无委托');
+        if (o.onSelect) o.onSelect(null);
+        draw();
+        return;
+      }
+      i = clamp(i, 0, rows.length - 1);
+      if (i === index && !force) return;
+      index = i;
+      var r = rows[i];
+      host.setAttribute('aria-valuenow', String(i + 1));
+      host.setAttribute('aria-valuetext', r.label + '，' + r.price.toFixed(2) + ' 元，本档 ' +
+        r.qty + ' 股，累计 ' + r.cumulative + ' 股');
+      if (o.onSelect) o.onSelect(r);
+      draw();
+    }
+    function draw() {
+      if (!b.W || !b.H || b.signal.aborted) return;
+      var w = b.W, h = b.H, ctx = b.ctx, p = palette();
+      ctx.clearRect(0, 0, w, h);
+      ctx.font = font(10.5);
+      ctx.textBaseline = 'middle';
+      if (!rows.length) {
+        ctx.fillStyle = p.dim; ctx.textAlign = 'center';
+        ctx.fillText('暂无委托', w / 2, h / 2);
+        return;
+      }
+      var peak = Math.max.apply(null, rows.map(function (row) { return row[mode]; }));
+      var divisions = h < 185 ? 2 : 4;
+      var unit = Math.pow(10, Math.floor(Math.log10(Math.max(1, peak / divisions))));
+      var step = unit * Math.ceil(peak / divisions / unit) || 1;
+      var left = 13 + Math.ceil(ctx.measureText(String(step * divisions)).width);
+      var right = w - 15, top = 29, bottom = h - 26;
+      var lo = rows[0].price - o.tick / 2, hi = rows[rows.length - 1].price + o.tick / 2;
+      x = function (r) { return left + (r.price - lo) / (hi - lo) * (right - left); };
+      function y(n) { return bottom - n / (step * divisions) * (bottom - top); }
+      ctx.textAlign = 'right'; ctx.lineWidth = 1;
+      for (var k = 0; k <= divisions; k++) {
+        var yy = Math.round(y(k * step)) + 0.5;
+        ctx.strokeStyle = k ? p.grid : p.gridStrong;
+        ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(right, yy); ctx.stroke();
+        ctx.fillStyle = p.dim; ctx.fillText(String(k * step), left - 6, yy);
+      }
+      ctx.fillText('股', left - 6, 13);
+      var selected = rows[index], barWidth = Math.max(2, (right - left) * o.tick / (hi - lo) * 0.66);
+      [true, false].forEach(function (bid) {
+        var side = rows.filter(function (r) { return r.bid === bid; });
+        if (!side.length) return;
+        if (bid) side.reverse();
+        var color = bid ? p.cyan : p.orange, edge = bid ? left : right;
+        ctx.fillStyle = color; ctx.textAlign = bid ? 'left' : 'right'; ctx.font = font(11, 600);
+        ctx.fillText(bid ? '买盘' : '卖盘', edge, 13);
+        ctx.font = font(10.5); ctx.fillStyle = p.muted;
+        ctx.fillText(side[side.length - 1].price.toFixed(2), edge, h - 11);
+        if (w > 255 && side.length > 2) {
+          ctx.textAlign = bid ? 'right' : 'left';
+          ctx.fillText(side[0].price.toFixed(2), x(side[0]), h - 11);
+        }
+        if (mode === 'qty') {
+          ctx.fillStyle = color;
+          side.forEach(function (r) {
+            ctx.globalAlpha = r === selected ? 1 : 0.55;
+            var value = y(r.qty);
+            ctx.fillRect(x(r) - barWidth / 2, value, barWidth, bottom - value);
+          });
+          ctx.globalAlpha = 1;
+          return;
+        }
+        var fill = ctx.createLinearGradient(0, top, 0, bottom);
+        fill.addColorStop(0, color + '54'); fill.addColorStop(1, color + '0a');
+        ctx.beginPath();
+        ctx.moveTo(x(side[0]), bottom);
+        var last = bottom;
+        side.forEach(function (r) {
+          ctx.lineTo(x(r), last);
+          last = y(r.cumulative);
+          ctx.lineTo(x(r), last);
+        });
+        ctx.lineTo(edge, last);
+        ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+        ctx.lineTo(edge, bottom); ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+        side.forEach(function (r) {
+          ctx.fillStyle = p.panel;
+          ctx.beginPath(); ctx.arc(x(r), y(r.cumulative), 2.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+        });
+      });
+      var cx = x(selected), cy = y(selected[mode]);
+      ctx.lineWidth = 1; ctx.strokeStyle = p.muted; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(cx, top - 3); ctx.lineTo(cx, bottom); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 2 * Math.PI);
+      ctx.lineWidth = 2; ctx.strokeStyle = p.panel; ctx.fillStyle = p.text; ctx.fill(); ctx.stroke();
+    }
+    function inspect(e) {
+      if (!b.W || !rows.length) return;
+      var px = pos(b, e).x, nearest = 0;
+      rows.forEach(function (r, i) {
+        if (Math.abs(x(r) - px) < Math.abs(x(rows[nearest]) - px)) nearest = i;
+      });
+      select(nearest);
+    }
+    b.canvas.addEventListener('pointerdown', inspect);
+    b.canvas.addEventListener('pointermove', inspect);
+    host.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      var keys = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1,
+        ArrowUp: index + 1, Home: 0, End: rows.length - 1 };
+      if (keys[e.key] == null) return;
+      e.preventDefault();
+      select(keys[e.key]);
+    }, { signal: b.signal });
+    b.redraw = draw;
+    return {
+      setData: setData, resize: b.resize, destroy: b.destroy,
+      setMode: function (key) { mode = key === 'qty' ? 'qty' : 'cumulative'; draw(); },
+      selectPrice: function (price) {
+        var i = rows.findIndex(function (r) { return r.price === price; });
+        if (i >= 0) select(i);
+      }
+    };
+  }
+
   function histogram(host, options) {
     var o = Object.assign({ bins: 24, color: null }, options || {});
     var values = options.values || [];
@@ -4030,8 +4224,8 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
   }
 
   SM.charts = {
-    kline: kline, lines: lines, bars: bars, donut: donut, histogram: histogram,
-    palette: palette, colorsFor: colorsFor
+    kline: kline, depth: depth, lines: lines, bars: bars, donut: donut, histogram: histogram,
+    tokens: tokens, palette: palette, colorsFor: colorsFor
   };
 })();
 
@@ -4069,7 +4263,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
   function mount(ctx) {
     var st = Object.assign({}, DEFAULT);
-    var p = charts.palette();
+    var p = charts.tokens;
     var stage = ctx.stage;
     var panel = ctx.panel;
 
@@ -4468,7 +4662,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
   }
 
   function mount(ctx) {
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = {
       mode: 'b1',
       market: 'cn', fill: 'solid',
@@ -4560,10 +4754,10 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
     // B1 controls
     var gB1 = ui.section(panel, 'B1 · 四价编辑', 'OHLC');
-    var ctlO = ui.slider({ label: '开盘 Open', min: 80, max: 125, step: 0.5, value: 100, onInput: function (v) { st.b1.o = v; clampBars('o'); render(); } });
-    var ctlH = ui.slider({ label: '最高 High', min: 80, max: 125, step: 0.5, value: 108, onInput: function (v) { st.b1.h = v; clampBars('h'); render(); } });
-    var ctlL = ui.slider({ label: '最低 Low', min: 80, max: 125, step: 0.5, value: 98, onInput: function (v) { st.b1.l = v; clampBars('l'); render(); } });
-    var ctlC = ui.slider({ label: '收盘 Close', min: 80, max: 125, step: 0.5, value: 106, onInput: function (v) { st.b1.c = v; clampBars('c'); render(); } });
+    var ctlO = ui.slider({ label: '开盘 Open', min: 80, max: 125, step: 0.1, unit: '元', value: 100, onInput: function (v) { st.b1.o = v; clampBars('o'); render(); } });
+    var ctlH = ui.slider({ label: '最高 High', min: 80, max: 125, step: 0.1, unit: '元', value: 108, onInput: function (v) { st.b1.h = v; clampBars('h'); render(); } });
+    var ctlL = ui.slider({ label: '最低 Low', min: 80, max: 125, step: 0.1, unit: '元', value: 98, onInput: function (v) { st.b1.l = v; clampBars('l'); render(); } });
+    var ctlC = ui.slider({ label: '收盘 Close', min: 80, max: 125, step: 0.1, unit: '元', value: 106, onInput: function (v) { st.b1.c = v; clampBars('c'); render(); } });
     [ctlO, ctlH, ctlL, ctlC].forEach(function (c) { gB1.appendChild(c.el); });
     gB1.appendChild(ui.row([
       ui.button('阳线', function () { Object.assign(st.b1, { o: 100, h: 108, l: 98, c: 106 }); render(); }, 'sm'),
@@ -4690,7 +4884,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       return Object.assign({}, c, { label: pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) });
     });
     function pad(n) { return (n < 10 ? '0' : '') + n; }
-    var raw = simRaw, basePer = '1m', importRes = null, sourceKind = 'sim';
+    var raw = simRaw, basePer = '1m', importRes = SM.data.import, sourceKind = 'sim';
     var dataCache = {}, maCache = {};
     function rebuildCaches() {
       dataCache = {}; maCache = {};
@@ -4721,7 +4915,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       periodCtl.set(st.period);
       srcCtl.set(kind);
       srcNote.innerHTML = kind === 'import'
-        ? '使用<strong>导入数据</strong>（' + ui.fmt.int(importRes.candles.length) + ' 根，来源：' + (importRes.meta.sourceName || '本地文件') +
+        ? '使用<strong>导入数据</strong>（' + ui.fmt.int(importRes.candles.length) + ' 根，来源：' + ui.escapeText(importRes.meta.sourceName || '本地文件') +
           '）。时区按本地解释；币种与复权状态未说明。切回模拟数据不会丢失导入内容。'
         : '当前使用<strong>模拟行情</strong>：固定随机种子，可重复。导入数据会标明来源，但不会与模拟数据混在一起。';
       render();
@@ -4743,119 +4937,140 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
     /* ================= B1 editor ================= */
     function candleEditor(host, state, onChange) {
-      var W = 660, H = 400, L = 60, R = 500, T = 24, B = 356;
-      var PMIN = 80, PMAX = 126;
-      var upKey = 'h';
-      host.innerHTML = '';
-      var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': '可拖动的单根 K 线编辑图' });
-      svg.setAttribute('class', 'ed-svg');
+      var svg = svgEl('svg', { class: 'ed-svg', role: 'group', 'aria-label': '单根 K 线，拖动价格或用方向键微调' });
+      var plot = svgEl('g', { 'aria-hidden': true });
+      svg.appendChild(plot);
       host.appendChild(svg);
-      var gGrid = svgEl('g'), gDyn = svgEl('g');
-      svg.appendChild(gGrid); svg.appendChild(gDyn);
-
-      function y(price) { return T + (PMAX - price) / (PMAX - PMIN) * (B - T); }
-      function priceAt(py) { return PMAX - (py - T) / (B - T) * (PMAX - PMIN); }
-
-      [80, 90, 100, 110, 120].forEach(function (price) {
-        var yy = y(price);
-        gGrid.appendChild(svgEl('line', { x1: L, x2: R, y1: yy, y2: yy, class: 'ed-gridline' }));
-        var t = svgEl('text', { x: L - 10, y: yy + 3.5, class: 'ed-axis', 'text-anchor': 'end' });
-        t.textContent = price.toFixed(0);
-        gGrid.appendChild(t);
+      var drag = null, scale = 1;
+      var fields = [['h', '最高', 'High'], ['o', '开盘', 'Open'], ['c', '收盘', 'Close'], ['l', '最低', 'Low']];
+      // Keep controls mounted during redraws so keyboard focus and a captured
+      // drag survive a change in price order.
+      var rows = fields.map(function (field) {
+        var key = field[0];
+        var handle = svgEl('g', { role: 'slider', class: 'ed-handle', 'data-key': key,
+          tabindex: '0', 'aria-label': field[1] + '价', 'aria-orientation': 'vertical' });
+        var bg = svgEl('rect', { x: 0, y: -18, height: 36, rx: 8, class: 'ed-chip' });
+        var name = svgEl('text', { x: 12, y: 4, class: 'ed-handle-label' });
+        var value = svgEl('text', { y: 4, class: 'ed-chip-text', 'text-anchor': 'end' });
+        var grip = svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4,
+          d: 'M-4 -3 l4 -4 4 4 M-4 3 l4 4 4 -4' });
+        handle.append(bg, name, value, grip);
+        svg.appendChild(handle);
+        handle.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0 || drag) return;
+          e.preventDefault();
+          handle.focus({ preventScroll: true });
+          handle.setPointerCapture(e.pointerId);
+          drag = { id: e.pointerId, y: e.clientY, start: state.b1[key] };
+        });
+        handle.addEventListener('pointermove', function (e) {
+          if (drag && drag.id === e.pointerId) change(key, drag.start + (drag.y - e.clientY) / scale);
+        });
+        handle.addEventListener('lostpointercapture', function (e) {
+          if (drag && drag.id === e.pointerId) drag = null;
+        });
+        handle.addEventListener('keydown', function (e) {
+          if (e.ctrlKey || e.altKey || e.metaKey) return;
+          var v = state.b1[key];
+          var keys = { ArrowUp: v + 0.1, ArrowRight: v + 0.1, ArrowLeft: v - 0.1,
+            ArrowDown: v - 0.1, Home: 80, End: 125, PageUp: v + 1, PageDown: v - 1 };
+          if (keys[e.key] == null) return;
+          e.preventDefault(); change(key, keys[e.key]);
+        });
+        return { key: key, label: field[1], en: field[2], handle: handle, bg: bg, name: name, value: value, grip: grip };
       });
-      var cap = svgEl('text', { x: L, y: 15, class: 'ed-cap' });
-      cap.textContent = '价格（元）';
-      gGrid.appendChild(cap);
-
-      function drag(e) {
-        var key = e.target.getAttribute('data-key');
-        if (!key) return;
-        e.preventDefault();
-        upKey = key;
-        host.setPointerCapture && host.setPointerCapture(e.pointerId);
-        svg.setPointerCapture && svg.setPointerCapture(e.pointerId);
-        move(e);
-      }
-      function move(e) {
-        if (!upKey) return;
-        var pt = svg.createSVGPoint();
-        pt.x = e.clientX; pt.y = e.clientY;
-        var loc = pt.matrixTransform(svg.getScreenCTM().inverse());
-        var price = Math.round(Math.min(PMAX, Math.max(PMIN, priceAt(loc.y))) * 2) / 2;
-        var b = state.b1;
-        if (upKey === 'h') b.h = Math.max(price, b.o, b.c);
-        else if (upKey === 'l') b.l = Math.min(price, b.o, b.c);
-        else if (upKey === 'o') b.o = Math.min(Math.max(price, b.l), b.h);
-        else if (upKey === 'c') b.c = Math.min(Math.max(price, b.l), b.h);
+      function change(key, value) {
+        var price = core.clamp(Math.round(value * 10) / 10, 80, 125);
+        if (price === state.b1[key]) return;
+        state.b1[key] = price;
+        clampBars(key);
         onChange();
       }
-      function stop() { upKey = null; }
-      svg.addEventListener('pointerdown', drag);
-      svg.addEventListener('pointermove', function (e) { if (upKey) move(e); });
-      svg.addEventListener('pointerup', stop);
-      svg.addEventListener('pointercancel', stop);
-
-      function draw() {
-        while (gDyn.firstChild) gDyn.removeChild(gDyn.firstChild);
-        var b = state.b1;
-        var col = charts.colorsFor(state.market, charts.palette());
-        var up = b.c >= b.o;
-        var color = up ? col.up : col.down;
-        var cx = 300, bw = 64;
-        // body
-        var top = y(Math.max(b.o, b.c)), bot = y(Math.min(b.o, b.c));
-        gDyn.appendChild(svgEl('line', { x1: cx, x2: cx, y1: y(b.h), y2: y(b.l), stroke: color, 'stroke-width': 2 }));
-        if (Math.abs(bot - top) < 1.2) {
-          gDyn.appendChild(svgEl('line', { x1: cx - bw / 2, x2: cx + bw / 2, y1: top, y2: top, stroke: color, 'stroke-width': 3 }));
-        } else if (state.fill === 'hollow') {
-          gDyn.appendChild(svgEl('rect', { x: cx - bw / 2, y: top, width: bw, height: bot - top, fill: 'var(--panel)', stroke: color, 'stroke-width': 2 }));
-        } else {
-          gDyn.appendChild(svgEl('rect', { x: cx - bw / 2, y: top, width: bw, height: bot - top, fill: color, opacity: '.9' }));
-        }
-        // anatomy labels
-        function label(txt, yy, cls) {
-          var t = svgEl('text', { x: cx + bw / 2 + 12, y: yy + 4, class: 'ed-label ' + (cls || '') });
-          t.textContent = txt;
-          gDyn.appendChild(t);
-        }
-        if (y(b.h) < top - 6) label('上影线', (y(b.h) + top) / 2);
-        if (bot < y(b.l) - 6) label('下影线', (bot + y(b.l)) / 2);
-        if (bot - top > 14) label('实体', (top + bot) / 2);
-        // handles + value chips (chips are nudged apart when prices are close)
-        var rows = [['h', b.h, '最高 High'], ['o', b.o, '开盘 Open'], ['c', b.c, '收盘 Close'], ['l', b.l, '最低 Low']]
-          .map(function (it) { return { key: it[0], price: it[1], name: it[2], hy: y(it[1]) }; })
-          .sort(function (a, b2) { return a.hy - b2.hy; });
-        var lastChip = -99;
-        rows.forEach(function (row) {
-          row.chipY = Math.max(row.hy, lastChip + 23);
-          row.chipY = Math.min(row.chipY, H - 16);
-          lastChip = row.chipY;
-        });
-        rows.forEach(function (row) {
-          gDyn.appendChild(svgEl('line', { x1: cx + bw / 2, x2: 552, y1: row.hy, y2: row.hy, class: 'ed-leader' }));
-          gDyn.appendChild(svgEl('line', { x1: 552, x2: 600, y1: row.hy, y2: row.chipY, class: 'ed-leader' }));
-          var labelBg = svgEl('rect', { x: 602, y: row.chipY - 10, width: 56, height: 20, rx: 4, class: 'ed-chip' });
-          gDyn.appendChild(labelBg);
-          var t = svgEl('text', { x: 630, y: row.chipY + 4, class: 'ed-chip-text' });
-          t.textContent = row.price.toFixed(1);
-          gDyn.appendChild(t);
-          var tt = svgEl('text', { x: 546, y: row.hy + 4, class: 'ed-handle-label' });
-          tt.textContent = row.name;
-          gDyn.appendChild(tt);
-          var c = svgEl('circle', { cx: 566, cy: row.hy, r: 8, class: 'ed-handle', 'data-key': row.key, tabindex: '0' });
-          c.setAttribute('fill', 'var(--panel-3)');
-          c.setAttribute('stroke', color);
-          c.setAttribute('stroke-width', '2');
-          gDyn.appendChild(c);
-        });
-        // constraint status
-        var ok = b.l <= Math.min(b.o, b.c) + 1e-9 && Math.max(b.o, b.c) <= b.h + 1e-9;
-        var note = svgEl('text', { x: 60, y: 388, class: 'ed-status' });
-        note.textContent = '约束：Low ' + b.l.toFixed(1) + ' ≤ min(O,C) ' + Math.min(b.o, b.c).toFixed(1) +
-          ' ≤ max(O,C) ' + Math.max(b.o, b.c).toFixed(1) + ' ≤ High ' + b.h.toFixed(1) + (ok ? '  ✓' : '  ✗');
-        gDyn.appendChild(note);
+      function text(x, y, label, cls, anchor) {
+        var t = svgEl('text', { x: x, y: y, class: cls, 'text-anchor': anchor || 'start' });
+        t.textContent = label;
+        plot.appendChild(t);
       }
-      return { draw: draw, svg: svg };
+      function draw() {
+        var w = host.clientWidth, h = host.clientHeight;
+        if (!w || !h) return;
+        svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        plot.replaceChildren();
+        var b = state.b1, an = core.candleAnatomy(b), colors = charts.colorsFor(state.market, p);
+        var color = an.type === 'doji' ? p.muted : b.c > b.o ? colors.up : colors.down;
+        var wide = w >= 510, chip = wide ? 176 : 119, left = w - chip - 12;
+        var cx = Math.round(left * 0.52 + 8), half = Math.min(42, left * 0.115);
+        var top = 48, bottom = h - 52;
+        scale = (bottom - top) / 45;
+        function y(price) { return top + (125 - price) * scale; }
+        text(14, 23, '价格（元）', 'ed-cap');
+        text(w - 14, 23, (an.doji ? '十字星' : an.type === 'yang' ? '阳线' : an.type === 'yin' ? '阴线' : '一字线') +
+          '  ·  实体 ' + an.body.toFixed(1), 'ed-cap', 'end');
+        [80, 90, 100, 110, 120].forEach(function (price) {
+          plot.appendChild(svgEl('line', { x1: 38, x2: left - 16, y1: y(price), y2: y(price), class: 'ed-gridline' }));
+          text(32, y(price) + 4, price, 'ed-axis', 'end');
+        });
+        var bodyTop = y(Math.max(b.o, b.c)), bodyBottom = y(Math.min(b.o, b.c));
+        plot.appendChild(svgEl('line', { x1: cx, x2: cx, y1: y(b.h), y2: y(b.l), stroke: color, 'stroke-width': 2 }));
+        plot.appendChild(svgEl('rect', { x: cx - half, y: bodyTop, width: 2 * half,
+          height: Math.max(1, bodyBottom - bodyTop), stroke: color, 'stroke-width': 1.5,
+          fill: state.fill === 'hollow' ? 'var(--panel)' : color }));
+        function annotate(a, z, label) {
+          if (cx - half > 85 && z - a > 10) text(cx - half - 8, (a + z) / 2 + 4, label, 'ed-label', 'end');
+        }
+        annotate(y(b.h), bodyTop, '上影线');
+        annotate(bodyTop, bodyBottom, '实体');
+        annotate(bodyBottom, y(b.l), '下影线');
+
+        // Space the four chips around their true positions, including equal
+        // prices and extremes. The leader still starts at the exact quote.
+        var order = rows.slice().sort(function (a, z) { return b[z.key] - b[a.key]; });
+        var gap = 42;
+        // Center each cluster on its original prices. Separated handles
+        // keep their exact y positions as the rest of the candle changes.
+        var clusters = [];
+        order.forEach(function (row, i) {
+          clusters.push({ count: 1, mean: y(b[row.key]) - gap * i });
+          while (clusters.length > 1 && clusters.at(-2).mean > clusters.at(-1).mean) {
+            var tail = clusters.pop(), head = clusters.at(-1);
+            head.mean = (head.mean * head.count + tail.mean * tail.count) / (head.count + tail.count);
+            head.count += tail.count;
+          }
+        });
+        var index = 0;
+        clusters.forEach(function (group) {
+          for (var j = 0; j < group.count; j++) {
+            order[index].cy = Math.max(top, group.mean) + gap * index;
+            index++;
+          }
+        });
+        for (var i = order.length - 1; i >= 0; i--) {
+          var next = i < order.length - 1 ? order[i + 1].cy : bottom + gap;
+          order[i].cy = Math.min(order[i].cy, next - gap);
+        }
+        rows.forEach(function (row) {
+          var key = row.key, value = b[key], origin = y(value);
+          var from = cx + (value >= Math.min(b.o, b.c) && value <= Math.max(b.o, b.c) ? half : 0);
+          var bend = cx + half + (left - cx - half) * 0.28;
+          plot.appendChild(svgEl('polyline', { points: [from, origin, bend, origin, left - 10, row.cy, left, row.cy].join(' '), class: 'ed-leader' }));
+          plot.appendChild(svgEl('circle', { cx: from, cy: origin, r: 3, fill: color }));
+          row.handle.setAttribute('transform', 'translate(' + left + ' ' + row.cy + ')');
+          row.handle.setAttribute('aria-valuenow', value);
+          row.handle.setAttribute('aria-valuetext', value.toFixed(1) + ' 元');
+          row.handle.setAttribute('aria-valuemin', key === 'h' ? Math.max(b.o, b.c) : key === 'l' ? 80 : b.l);
+          row.handle.setAttribute('aria-valuemax', key === 'l' ? Math.min(b.o, b.c) : key === 'h' ? 125 : b.h);
+          row.bg.setAttribute('width', chip);
+          row.name.textContent = row.label + (wide ? '  ' + row.en : '');
+          row.value.setAttribute('x', chip - 30);
+          row.value.textContent = value.toFixed(1);
+          row.grip.setAttribute('transform', 'translate(' + (chip - 15) + ' 0)');
+        });
+        text(w / 2, h - 16, wide ? '最低 ≤ min(开盘, 收盘) ≤ max(开盘, 收盘) ≤ 最高' :
+          '最低 ≤ 开盘、收盘 ≤ 最高', 'ed-status', 'middle');
+      }
+      var observer = new ResizeObserver(draw);
+      observer.observe(host);
+      return { draw: draw, destroy: function () { observer.disconnect(); svg.remove(); } };
     }
 
     /* ================= B2 ================= */
@@ -4953,18 +5168,19 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     /* ================= render ================= */
     function clampBars(key) {
       var b = st.b1;
+      b[key] = Math.round(b[key] * 10) / 10;
       if (key === 'h') b.h = Math.max(b.h, b.o, b.c);
       if (key === 'l') b.l = Math.min(b.l, b.o, b.c);
       b.o = Math.min(Math.max(b.o, b.l), b.h);
       b.c = Math.min(Math.max(b.c, b.l), b.h);
-      if (b.h - b.l < 1) b.h = b.l + 1;
     }
 
     function render() {
       var mode = st.mode;
-      wrapB1.style.display = mode === 'b1' ? '' : 'none';
-      wrapB2.style.display = mode === 'b2' ? '' : 'none';
-      wrapB3.style.display = mode === 'b3' ? '' : 'none';
+      ctx.sourceBadge.textContent = mode === 'b3' && sourceKind === 'import' ? '本地导入' : 'SIMULATED';
+      wrapB1.style.display = mode === 'b1' ? 'flex' : 'none';
+      wrapB2.style.display = mode === 'b2' ? 'flex' : 'none';
+      wrapB3.style.display = mode === 'b3' ? 'flex' : 'none';
       wrapB4.style.display = mode === 'b4' ? '' : 'none';
       gB1.style.display = mode === 'b1' ? '' : 'none';
       gB2.style.display = mode === 'b2' ? '' : 'none';
@@ -4986,7 +5202,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         var an = core.candleAnatomy(b);
         editor.draw();
         metB1.set({
-          type: an.type === 'yang' ? '阳线' : an.type === 'yin' ? '阴线' : '十字星',
+          type: an.doji ? '十字星' : an.type === 'yang' ? '阳线' : an.type === 'yin' ? '阴线' : '一字线',
           body: an.body.toFixed(2), upper: an.upper.toFixed(2), lower: an.lower.toFixed(2),
           range: ((b.h - b.l) / b.o * 100).toFixed(2) + '%',
           arrow: (b.c - b.o >= 0 ? '+' : '') + (b.c - b.o).toFixed(2)
@@ -5029,11 +5245,11 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         per: basePer === '1m' ? perRaw + ' 根 1m' : (perRaw ? perRaw + ' 个交易日' : '—'),
         vol: ui.fmt.compact(arr[arr.length - 1].v)
       }, {});
-      var srcLabel = sourceKind === 'import' ? ('导入 · ' + (importRes.meta.sourceName || '本地文件')) : '模拟数据';
+      var srcLabel = sourceKind === 'import' ? ('导入 · ' + ui.escapeText(importRes.meta.sourceName || '本地文件')) : '模拟数据';
       b3Info.innerHTML = '<span>数据源：<b>' + srcLabel + '</b> · 基础序列 <b>' + ui.fmt.int(raw.length) + '</b> 根' +
         (basePer === '1m' ? ' 1 分钟 K 线' : '日线') + '（' + ui.fmt.date(raw[0].t) + ' → ' + ui.fmt.date(raw[raw.length - 1].t) + '）</span>' +
         '<span>当前：<b>' + core.PERIOD_LABEL[per] + '</b> · ' + arr.length + ' 根 · ' + (basePer === '1m' ? '每根约 ' + perRaw + ' 根 1m' : '每根约 ' + perRaw + ' 个交易日') + '</span>';
-      formulaBox.innerHTML = '聚合规则：Open = 首根开盘，High = 区间最高，Low = 区间最低，<br>Close = 末根收盘，Volume = 区间成交量之和。<br>鼠标滚轮缩放、拖动平移、悬停查看 OHLC。';
+      formulaBox.innerHTML = '聚合规则：Open = 首根开盘，High = 区间最高，Low = 区间最低，<br>Close = 末根收盘，Volume = 区间成交量之和。<br>点击图表后滚轮缩放，拖动平移，悬停查看 OHLC。';
     }
 
     function renderB4() {
@@ -5084,11 +5300,9 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     }
 
     var onImport = function (res) {
-      if (!res || !res.candles || !res.candles.length) return;
-      importRes = res;
-      srcNote.innerHTML = '已接收导入数据（' + ui.fmt.int(res.candles.length) + ' 根，来源：' + (res.meta.sourceName || '本地文件') +
-        '）。当前仍显示' + (sourceKind === 'import' ? '导入数据' : '模拟数据') + '，可随时切换。';
-      applySource('import');
+      importRes = res && res.candles && res.candles.length ? res : null;
+      ctx.takeover();
+      applySource(importRes ? 'import' : 'sim');
     };
     SM.bus.on('sm:data', onImport);
 
@@ -5098,7 +5312,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       apply: apply,
       destroy: function () {
         SM.bus.off('sm:data', onImport);
-        editor.svg.remove();
+        editor.destroy();
         b2Chart.destroy(); b3Chart.destroy(); b4Chart.destroy(); pathChart.destroy();
       }
     };
@@ -5344,7 +5558,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
   function mount(ctx) {
     var stage = ctx.stage, panel = ctx.panel;
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = JSON.parse(JSON.stringify(DEFAULT));
     var cache = {};
     var inst = { c1: null, c2: null, c4: null, c5: null, c6: null };
@@ -6221,7 +6435,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       if (st.c5Ind === 'rsi') {
         indicator = {
           series: [{ values: rsiVals, color: p.cyan, width: 1.5 }],
-          bands: [{ from: 30, to: 70, color: alpha(p.cyan, 0.05) }],
+          bands: [{ from: 30, to: 70, color: p.cyan, opacity: 0.05 }],
           lines: [
             { value: 70, label: '70 超买', color: p.red, dash: [2, 3] },
             { value: 30, label: '30 超卖', color: p.green, dash: [2, 3] }
@@ -6317,7 +6531,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
             { values: kdj.d, color: p.orange, width: 1.2 },
             { values: kdj.j, color: p.violet, width: 1.1 }
           ],
-          bands: [{ from: 20, to: 80, color: alpha(p.cyan, 0.04) }],
+          bands: [{ from: 20, to: 80, color: p.cyan, opacity: 0.04 }],
           lines: [
             { value: 80, label: '80 超买', color: p.red, dash: [2, 3] },
             { value: 20, label: '20 超卖', color: p.green, dash: [2, 3] }
@@ -6338,7 +6552,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         var wr = core.wr(data, st.c6WrN);
         indicator = {
           series: [{ values: wr, color: p.cyan, width: 1.5 }],
-          bands: [{ from: -80, to: -20, color: alpha(p.cyan, 0.04) }],
+          bands: [{ from: -80, to: -20, color: p.cyan, opacity: 0.04 }],
           lines: [
             { value: -20, label: '−20 超买', color: p.red, dash: [2, 3] },
             { value: -80, label: '−80 超卖', color: p.green, dash: [2, 3] }
@@ -6661,7 +6875,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
   }
 
   function mount(ctx) {
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = Object.assign({}, DEFAULT);
     var stage = ctx.stage, panel = ctx.panel;
     var book = sim.orderBook({ mid: BASE_MID, tick: TICK, depth: 5, seed: st.seed });
@@ -6715,18 +6929,22 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       var maxQ = 1;
       snap.asks.concat(snap.bids).forEach(function (lv) { maxQ = Math.max(maxQ, lv.qty); });
       var html = '<div class="d-lad-head"><span>档位</span><span>价格</span><span>数量</span><span>深度</span></div>';
+      function rowStart(price) {
+        return opt.interactive ? '<button type="button" data-price="' + price + '" ' : '<div ';
+      }
+      var rowEnd = opt.interactive ? '</button>' : '</div>';
       var i, lv, rank, hot, hit, fq;
       for (i = snap.asks.length - 1; i >= 0; i--) {
         lv = snap.asks[i]; rank = i + 1;
         hot = opt.hot && opt.hot.side === 'sell' && Math.abs(opt.hot.price - lv.price) < TICK / 2;
         hit = opt.hitPrice != null && Math.abs(opt.hitPrice - lv.price) < TICK / 2;
         fq = opt.fillByPrice ? (opt.fillByPrice[r2(lv.price)] || 0) : 0;
-        html += '<div class="d-lad-row ask' + (hot ? ' hot' : '') + (hit || fq ? ' hit' : '') + '">' +
+        html += rowStart(lv.price) + 'class="d-lad-row ask' + (hot ? ' hot' : '') + (hit || fq ? ' hit' : '') + '">' +
           '<span class="n">卖' + (CN_NAME[rank] || rank) + '</span>' +
           '<span class="p">' + ui.fmt.price(lv.price) + '</span>' +
           '<span class="q">' + ui.fmt.int(lv.qty) + (fq ? '<em class="d-filled">−' + ui.fmt.int(fq) + '</em>' : '') + '</span>' +
           '<span class="d-lad-bar"><em style="width:' + Math.max(2, lv.qty / maxQ * 100) + '%"></em></span>' +
-          '</div>';
+          rowEnd;
       }
       if (!opt.askOnly) {
         html += '<div class="d-spread-row"><span>买一 ' + (snap.bids[0] ? ui.fmt.price(snap.bids[0].price) : '—') +
@@ -6736,12 +6954,12 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
           rank = j + 1;
           hot = opt.hot && opt.hot.side === 'buy' && Math.abs(opt.hot.price - lv2.price) < TICK / 2;
           hit = opt.hitPrice != null && Math.abs(opt.hitPrice - lv2.price) < TICK / 2;
-          html += '<div class="d-lad-row bid' + (hot ? ' hot' : '') + (hit ? ' hit' : '') + '">' +
+          html += rowStart(lv2.price) + 'class="d-lad-row bid' + (hot ? ' hot' : '') + (hit ? ' hit' : '') + '">' +
             '<span class="n">买' + (CN_NAME[rank] || rank) + '</span>' +
             '<span class="p">' + ui.fmt.price(lv2.price) + '</span>' +
             '<span class="q">' + ui.fmt.int(lv2.qty) + '</span>' +
             '<span class="d-lad-bar"><em style="width:' + Math.max(2, lv2.qty / maxQ * 100) + '%"></em></span>' +
-            '</div>';
+            rowEnd;
         });
       }
       html += '<div class="d-last-row"><span>最新成交</span><b>' + ui.fmt.price(snap.last) +
@@ -6756,7 +6974,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     }
 
     /* ================= D1 — anatomy ================= */
-    var d1grid = ui.el('div', 'd-two');
+    var d1grid = ui.el('div', 'd-two d-book');
     wrap.d1.appendChild(d1grid);
     var d1Ladder = card('盘口 · LEVEL 2', '五档');
     var d1LadderHost = ui.el('div', 'd-ladder');
@@ -6768,30 +6986,50 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     var d1right = ui.el('div', 'd-col');
     var d1kpis = kpiRow([['最新成交', '—'], ['价差', '—'], ['买一', '—'], ['卖一', '—']]);
     d1right.appendChild(d1kpis);
-    var d1chartCard = card('五档委托量', 'QUANTITY');
+    var d1chartCard = card('五档深度', '');
+    var d1Mode = ui.seg({
+      value: 'cumulative',
+      options: [{ value: 'cumulative', label: '累计深度' }, { value: 'qty', label: '单档数量' }],
+      onChange: function (value) { ctx.takeover(); d1Chart.setMode(value); }
+    });
+    d1chartCard.head.lastChild.replaceWith(d1Mode.el);
+    var d1Selected = ui.el('div', 'd-selected');
+    d1chartCard.body.appendChild(d1Selected);
     d1chartCard.el.style.flex = '1';
-    d1chartCard.el.style.minHeight = '150px';
+    d1chartCard.el.style.minHeight = '265px';
     var d1ChartHost = ui.el('div', 'chart');
-    d1ChartHost.style.cssText = 'flex:1;min-height:140px';
+    d1ChartHost.style.cssText = 'flex:1;min-height:172px;border:0;border-radius:0';
     d1chartCard.body.style.padding = '0';
     d1chartCard.body.appendChild(d1ChartHost);
     d1right.appendChild(d1chartCard.el);
     var d1explain = ui.el('div', 'd-callout');
-    d1explain.innerHTML = '<b>为什么买一 &lt; 卖一？</b><br>' +
-      '买一是最高的买价，卖一是最低的卖价。如果买一 ≥ 卖一，两张委托立刻就能撮合，盘口不会停留在交叉状态；' +
-      '连续竞价里两者之间的差额就是<b>价差</b>，也是立即成交要付出的隐性成本。';
+    d1explain.innerHTML = '<b>从最优价向两边累加</b><br>' +
+      '买盘从买一往左，卖盘从卖一往右。每一级台阶的高度增量是该档挂单量。选择档位，对照单档与累计数量。';
     d1right.appendChild(d1explain);
     d1grid.appendChild(d1right);
-    var d1Chart = charts.bars(d1ChartHost, {
-      labels: [], values: [], colors: [],
-      yFormat: function (v) { return ui.fmt.compact(v); },
-      label: '五档委托量'
+    var d1Chart = charts.depth(d1ChartHost, {
+      tick: TICK,
+      onSelect: function (row) {
+        d1Selected.textContent = '';
+        if (!row) return;
+        var id = ui.el('b', row.bid ? 'bid' : 'ask');
+        id.textContent = row.label + '  ' + ui.fmt.price(row.price);
+        d1Selected.append(id, ui.el('span', null, '本档 <b>' + ui.fmt.int(row.qty) + '</b>'),
+          ui.el('span', null, '累计 <b>' + ui.fmt.int(row.cumulative) + '</b> 股'));
+        d1LadderHost.querySelectorAll('[data-price]').forEach(function (button) {
+          button.setAttribute('aria-pressed', String(Number(button.dataset.price) === row.price));
+        });
+      }
+    });
+    d1LadderHost.addEventListener('click', function (e) {
+      var button = e.target.closest('[data-price]');
+      if (button) { ctx.takeover(); d1Chart.selectPrice(Number(button.dataset.price)); }
     });
     chartsByMode.d1 = [d1Chart];
 
     function renderD1() {
       var snap = book.snapshot();
-      d1LadderHost.innerHTML = ladderHTML(snap);
+      d1LadderHost.innerHTML = ladderHTML(snap, { interactive: true });
       setKpis(d1kpis, [
         ['最新成交', ui.fmt.price(snap.last), 'hi'],
         ['价差', snap.spread == null ? '—' : ui.fmt.price(snap.spread)],
@@ -6806,16 +7044,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         '<div><span>五档买盘</span><b>' + ui.fmt.int(bidTotal) + ' 股</b></div>' +
         '<div><span>五档卖盘</span><b>' + ui.fmt.int(askTotal) + ' 股</b></div>' +
         '<div><span>买一/卖一队列</span><b>' + (bb ? bb.orders.length : 0) + ' / ' + (ba ? ba.orders.length : 0) + ' 笔</b></div>';
-      var labels = [], values = [], colors = [];
-      snap.asks.slice().reverse().forEach(function (lv, i) {
-        labels.push('卖' + (CN_NAME[snap.asks.length - i] || (snap.asks.length - i)));
-        values.push(lv.qty); colors.push(p.orange);
-      });
-      snap.bids.forEach(function (lv, i) {
-        labels.push('买' + (CN_NAME[i + 1] || (i + 1)));
-        values.push(lv.qty); colors.push(p.cyan);
-      });
-      d1Chart.setData({ labels: labels, values: values, colors: colors });
+      d1Chart.setData(snap);
       mD1.set({
         last: '¥' + ui.fmt.price(snap.last),
         spread: snap.spread == null ? '—' : '¥' + ui.fmt.price(snap.spread),
@@ -7656,22 +7885,30 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     s.textContent = [
       '.d-stage{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px;position:relative}',
       '.d-two{display:grid;grid-template-columns:1.06fr .94fr;gap:8px;flex:1;min-height:0}',
+      '.d-book{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr)}',
+      '.d-book .seg button{font-size:11px;padding:4px 8px;min-height:30px}',
+      '.d-book .d-lad-row{background:transparent;text-align:left;border:1px solid transparent;cursor:pointer;min-height:25px;color:inherit;font:inherit}',
+      '.d-book .d-lad-row:hover{background:var(--panel-3)}',
+      '.d-book .d-lad-row[aria-pressed=true]{border-color:var(--muted);background:var(--panel)}',
+      '.d-book .chart:focus-visible{outline-offset:-3px}',
+      '.d-selected{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;padding:7px 10px 0;color:var(--muted);font:11.5px/1.5 var(--mono)}',
+      '.d-selected b{color:var(--text);font-weight:600}.d-selected .bid{color:var(--cyan)}.d-selected .ask{color:var(--orange)}',
       '.d-col{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}',
       '.d-card{border:1px solid var(--line);border-radius:10px;background:var(--panel-2);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}',
-      '.d-card-head{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:9px;letter-spacing:.13em;color:var(--dim)}',
+      '.d-card-head{flex:none;flex-wrap:wrap;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;color:var(--dim)}',
       '.d-card-head span:last-child{color:var(--dim);letter-spacing:.08em}',
       '.d-card-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 10px;overflow:auto}',
       '.d-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:none}',
       '.d-kpi{border:1px solid var(--line-soft);border-radius:7px;padding:5px 8px;background:var(--panel-3);min-width:0}',
-      '.d-kpi span{display:block;font-size:8.5px;letter-spacing:.06em;color:var(--dim);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.d-kpi span{display:block;font-size:10.0px;letter-spacing:.06em;color:var(--dim);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.d-kpi b{display:block;font-family:var(--mono);font-size:12.5px;font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.d-kpi.hi b{color:var(--cyan)}',
-      '.d-ladder{display:flex;flex-direction:column;gap:1px;font-family:var(--mono);font-size:10.5px}',
+      '.d-ladder{display:flex;flex-direction:column;gap:1px;font-family:var(--mono);font-size:12.0px}',
       '.d-lad-head,.d-lad-row{display:grid;grid-template-columns:42px 64px 58px minmax(0,1fr);gap:6px;align-items:center;padding:3px 6px}',
-      '.d-lad-head{font-size:8.5px;color:var(--dim);letter-spacing:.08em;padding-bottom:2px}',
+      '.d-lad-head{font-size:10.0px;color:var(--dim);letter-spacing:.08em;padding-bottom:2px}',
       '.d-lad-row{border-radius:5px}',
-      '.d-lad-row .n{color:var(--dim);font-size:9.5px}',
-      '.d-lad-row .p{font-size:11.5px}',
+      '.d-lad-row .n{color:var(--dim);font-size:11.0px}',
+      '.d-lad-row .p{font-size:13.0px}',
       '.d-lad-row .q{text-align:right;color:var(--muted)}',
       '.d-lad-row.ask .p{color:var(--orange)}',
       '.d-lad-row.bid .p{color:var(--cyan)}',
@@ -7681,11 +7918,11 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       '.d-lad-bar em{display:block;height:100%;border-radius:4px}',
       '.d-lad-row.ask .d-lad-bar em{background:color-mix(in srgb,var(--orange) 70%,transparent)}',
       '.d-lad-row.bid .d-lad-bar em{background:color-mix(in srgb,var(--cyan) 65%,transparent)}',
-      '.d-spread-row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0;padding:4px 8px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-family:var(--mono);font-size:9px;color:var(--dim)}',
+      '.d-spread-row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0;padding:4px 8px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-family:var(--mono);font-size:10.5px;color:var(--dim)}',
       '.d-spread-row b{color:var(--yellow);font-weight:560;letter-spacing:.04em}',
-      '.d-last-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-top:4px;padding:5px 8px;border-radius:6px;background:var(--panel-3);font-family:var(--mono);font-size:9.5px;color:var(--dim)}',
+      '.d-last-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-top:4px;padding:5px 8px;border-radius:6px;background:var(--panel-3);font-family:var(--mono);font-size:11.0px;color:var(--dim)}',
       '.d-last-row b{font-size:15px;color:var(--text);font-weight:560}',
-      '.d-callout{border:1px solid var(--line-soft);border-left:2px solid var(--cyan);border-radius:0 8px 8px 0;background:var(--panel-2);padding:7px 10px;font-size:10.5px;line-height:1.6;color:var(--muted);flex:none}',
+      '.d-callout{border:1px solid var(--line-soft);border-left:2px solid var(--cyan);border-radius:0 8px 8px 0;background:var(--panel-2);padding:7px 10px;font-size:12.0px;line-height:1.6;color:var(--muted);flex:none}',
       '.d-callout b{color:var(--text);font-weight:600}',
       '.d-result{font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:7px;line-height:1.5}',
       '.d-scroll{flex:1;min-height:0;overflow:auto;padding:8px 10px}',
@@ -7768,7 +8005,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       '.d-trade-log{margin-top:6px;max-height:150px;overflow:auto}',
       '.d-trade-log .ptable{font-size:9px}',
       '.d-trade-log .ptable td,.d-trade-log .ptable th{padding:2px 4px}',
-      '@media (max-width:900px){.d-two{grid-template-columns:1fr}.d-kpis{grid-template-columns:repeat(2,1fr)}.d-fees>.d-two{max-height:none}.d-lad-head,.d-lad-row{grid-template-columns:40px 62px 52px minmax(0,1fr)}}'
+      '@media (max-width:900px){.d-book>.d-col{grid-row:1}.d-book .d-lad-row{min-height:36px}.d-book .seg button{min-height:36px}.d-two{grid-template-columns:1fr}.d-kpis{grid-template-columns:repeat(2,1fr)}.d-fees>.d-two{max-height:none}.d-lad-head,.d-lad-row{grid-template-columns:40px 62px 52px minmax(0,1fr)}}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -7783,7 +8020,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         title: '盘口：还没成交的意愿',
         body: '五档买盘从<b>买一</b>往下排，五档卖盘从<b>卖一</b>往上排。买一是最高买价，卖一最低卖价，两者之差是<b>价差</b>。<br>买一永远低于卖一：若相等或交叉，它们当场就成交了，不会留在盘口。',
         patch: { mode: 'd1', mid: 100 },
-        guide: '看价格列与深度条：价差是多少？中间价落在哪里？',
+        guide: '点选盘口，或在图上用方向键切换档位，比较单档量与累计量。',
         duration: 12000
       },
       {
@@ -9159,7 +9396,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     '.fipo-mc::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:2px;border-radius:2px;background:var(--cyan)}',
     '.fipo-mc.b::before{background:var(--blue)}',
     '.fipo-mc.c::before{background:var(--violet)}',
-    '.fipo-mc .idx{font-family:var(--mono);font-size:10px;color:var(--dim)}',
+    '.fipo-mc .fipo-idx{font-family:var(--mono);font-size:10px;color:var(--dim)}',
     '.fipo-mc .lab{font-size:12px;color:var(--muted)}',
     '.fipo-mc .val{font-family:var(--mono);font-size:clamp(23px,2.5vw,33px);font-weight:600;letter-spacing:-.02em;line-height:1.1;word-break:break-all}',
     '.fipo-mc .sub{font-family:var(--mono);font-size:10px;color:var(--dim);line-height:1.55}',
@@ -9332,7 +9569,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
   function mount(ctx) {
     injectStyle();
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = Object.assign({}, DEFAULT);
     var stage = ctx.stage, panel = ctx.panel;
     var BASE_INV = sim.defaultInvestors(31);
@@ -9433,7 +9670,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     wrapF2.appendChild(f2Grid);
     function moneyCard(cls, idx, lab, tag) {
       var card = ui.el('div', 'fipo-mc ' + cls);
-      card.innerHTML = '<span class="idx">' + idx + '</span>' +
+      card.innerHTML = '<span class="fipo-idx">' + idx + '</span>' +
         '<span class="tag2">' + tag + '</span>' +
         '<div class="lab">' + lab + '</div>' +
         '<div class="val">—</div>' +
@@ -10412,7 +10649,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
   function mount(ctx) {
     var st = Object.assign({}, DEFAULT);
-    var p = charts.palette();
+    var p = charts.tokens;
     var stage = ctx.stage, panel = ctx.panel;
     var views = {}, blocks = {}, M = {}, F = {}, C = {}, E = {};
 
@@ -11217,7 +11454,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
 
   function mount(ctx) {
     var st = Object.assign({}, DEFAULT);
-    var p = charts.palette();
+    var p = charts.tokens;
     var cn = charts.colorsFor('cn', p);
     var stage = ctx.stage, panel = ctx.panel;
     var views = {}, blocks = {}, M = {}, F = {}, C = {}, E = {};
@@ -12775,7 +13012,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       }
     }
 
-    var p = charts.palette();
+    var p = charts.tokens;
 
     function updateS1() {
       var cos = companies(), total = 0;
@@ -13353,7 +13590,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     var body = ui.el('div', 'j-body');
     root.appendChild(body);
 
-    var p = charts.palette();
+    var p = charts.tokens;
     var ctrls = {};
     var groups = [];
 
@@ -14055,7 +14292,7 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     host.innerHTML = '';
     var candles = SM.datasets.heroCandles();
     var closes = candles.map(function (c) { return c.c; });
-    var p = charts.palette();
+    var p = charts.tokens;
     var hiIdx = 0, loIdx = 0;
     candles.forEach(function (c, i) {
       if (c.h > candles[hiIdx].h) hiIdx = i;
@@ -14069,8 +14306,8 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
         { name: 'MA30', values: core.ma(closes, 30), color: p.violet, width: 1 }
       ],
       markers: [
-        { index: hiIdx, price: candles[hiIdx].h, text: '4258.86', color: p.red, dir: 'down' },
-        { index: loIdx, price: candles[loIdx].l, text: '3574.27', color: p.green, dir: 'up' }
+        { index: hiIdx, price: candles[hiIdx].h, text: candles[hiIdx].h.toFixed(2), color: p.red, dir: 'down' },
+        { index: loIdx, price: candles[loIdx].l, text: candles[loIdx].l.toFixed(2), color: p.green, dir: 'up' }
       ],
       label: '示例周 K 线：上证指数形态的教学模拟'
     });
@@ -14120,7 +14357,10 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
     $('stageKicker').textContent = 'MODULE ' + def.id + ' / ' + (def.en || '').toUpperCase();
     $('stageTitle').textContent = def.title;
     $('stageSub').textContent = def.subtitle || '';
+    var sourceBadge = document.querySelector('#lab .sim-badge');
+    sourceBadge.textContent = 'SIMULATED';
     var ctx = {
+      sourceBadge: sourceBadge,
       stage: stageBody, panel: panel, id: def.id, def: def,
       sceneIndex: function () { return state.scene; },
       takeover: function () { takeover(); },
@@ -14156,8 +14396,9 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
       b.title = (i + 1) + '. ' + scene.title;
       b.setAttribute('aria-label', '第 ' + (i + 1) + ' 幕：' + scene.title);
       b.addEventListener('click', function () {
+        pause();
         applyScene(i);
-        if (!state.playing) setStatus('手动模式', '');
+        setStatus('手动模式', '');
       });
       host.appendChild(b);
     });
@@ -14402,23 +14643,23 @@ html.czl-entering main>section:first-child,html.czl-entering .workspace,html.czl
   function handleImport(text, name) {
     var res;
     try { res = SM.datasets.parseImport(text, { sourceName: name || '粘贴内容' }); }
-    catch (err) { setImportStatus('解析失败：' + (err.message || err), 'err'); return; }
+    catch (err) { setImportStatus('解析失败：' + ui.escapeText(err.message || err), 'err'); return; }
     if (!res.ok) {
-      var errs = (res.errors || []).slice(0, 3).map(function (e) { return typeof e === 'string' ? e : ((e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e)); }).join('<br>');
+      var errs = (res.errors || []).slice(0, 3).map(function (e) { return typeof e === 'string' ? e : ((e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e)); }).map(ui.escapeText).join('<br>');
       setImportStatus('<b>无法载入。</b><br>' + (errs || '没有可用的数据行。'), 'err');
       return;
     }
     SM.data.import = res;
     var first = res.candles[0], last = res.candles[res.candles.length - 1];
     var range = ui.fmt.date(first.t) + ' → ' + ui.fmt.date(last.t);
-    var warn = (res.warnings || []).length ? '<br><span class="muted">提示：' + res.warnings.slice(0, 3).join('；') + '</span>' : '';
-    setImportStatus('<b>已载入 ' + res.candles.length + ' 根 K 线</b>（来源：' + (name || '粘贴内容') + '）<br>' +
+    var warn = (res.warnings || []).length ? '<br><span class="muted">提示：' + res.warnings.slice(0, 3).map(ui.escapeText).join('；') + '</span>' : '';
+    setImportStatus('<b>已载入 ' + res.candles.length + ' 根 K 线</b>（来源：' + ui.escapeText(name || '粘贴内容') + '）<br>' +
       '时间范围 ' + range + ' · 时区按本地解释 · 币种/复权状态未说明<br>' +
       '<button class="btn sm" type="button" id="useImport">在 K 线实验室查看</button>' + warn, 'good');
     $('useImport').addEventListener('click', function () {
       openModule('B', 4);
-      $('lab').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setTimeout(function () { SM.bus.emit('sm:data', res); }, 60);
+      SM.bus.emit('sm:data', res);
+      $('lab').scrollIntoView({ block: 'start' });
     });
     SM.bus.emit('sm:data', res);
   }

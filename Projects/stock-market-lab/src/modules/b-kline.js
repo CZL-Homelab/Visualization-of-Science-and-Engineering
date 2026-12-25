@@ -20,7 +20,7 @@
   }
 
   function mount(ctx) {
-    var p = charts.palette();
+    var p = charts.tokens;
     var st = {
       mode: 'b1',
       market: 'cn', fill: 'solid',
@@ -112,10 +112,10 @@
 
     // B1 controls
     var gB1 = ui.section(panel, 'B1 · 四价编辑', 'OHLC');
-    var ctlO = ui.slider({ label: '开盘 Open', min: 80, max: 125, step: 0.5, value: 100, onInput: function (v) { st.b1.o = v; clampBars('o'); render(); } });
-    var ctlH = ui.slider({ label: '最高 High', min: 80, max: 125, step: 0.5, value: 108, onInput: function (v) { st.b1.h = v; clampBars('h'); render(); } });
-    var ctlL = ui.slider({ label: '最低 Low', min: 80, max: 125, step: 0.5, value: 98, onInput: function (v) { st.b1.l = v; clampBars('l'); render(); } });
-    var ctlC = ui.slider({ label: '收盘 Close', min: 80, max: 125, step: 0.5, value: 106, onInput: function (v) { st.b1.c = v; clampBars('c'); render(); } });
+    var ctlO = ui.slider({ label: '开盘 Open', min: 80, max: 125, step: 0.1, unit: '元', value: 100, onInput: function (v) { st.b1.o = v; clampBars('o'); render(); } });
+    var ctlH = ui.slider({ label: '最高 High', min: 80, max: 125, step: 0.1, unit: '元', value: 108, onInput: function (v) { st.b1.h = v; clampBars('h'); render(); } });
+    var ctlL = ui.slider({ label: '最低 Low', min: 80, max: 125, step: 0.1, unit: '元', value: 98, onInput: function (v) { st.b1.l = v; clampBars('l'); render(); } });
+    var ctlC = ui.slider({ label: '收盘 Close', min: 80, max: 125, step: 0.1, unit: '元', value: 106, onInput: function (v) { st.b1.c = v; clampBars('c'); render(); } });
     [ctlO, ctlH, ctlL, ctlC].forEach(function (c) { gB1.appendChild(c.el); });
     gB1.appendChild(ui.row([
       ui.button('阳线', function () { Object.assign(st.b1, { o: 100, h: 108, l: 98, c: 106 }); render(); }, 'sm'),
@@ -242,7 +242,7 @@
       return Object.assign({}, c, { label: pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) });
     });
     function pad(n) { return (n < 10 ? '0' : '') + n; }
-    var raw = simRaw, basePer = '1m', importRes = null, sourceKind = 'sim';
+    var raw = simRaw, basePer = '1m', importRes = SM.data.import, sourceKind = 'sim';
     var dataCache = {}, maCache = {};
     function rebuildCaches() {
       dataCache = {}; maCache = {};
@@ -273,7 +273,7 @@
       periodCtl.set(st.period);
       srcCtl.set(kind);
       srcNote.innerHTML = kind === 'import'
-        ? '使用<strong>导入数据</strong>（' + ui.fmt.int(importRes.candles.length) + ' 根，来源：' + (importRes.meta.sourceName || '本地文件') +
+        ? '使用<strong>导入数据</strong>（' + ui.fmt.int(importRes.candles.length) + ' 根，来源：' + ui.escapeText(importRes.meta.sourceName || '本地文件') +
           '）。时区按本地解释；币种与复权状态未说明。切回模拟数据不会丢失导入内容。'
         : '当前使用<strong>模拟行情</strong>：固定随机种子，可重复。导入数据会标明来源，但不会与模拟数据混在一起。';
       render();
@@ -295,119 +295,140 @@
 
     /* ================= B1 editor ================= */
     function candleEditor(host, state, onChange) {
-      var W = 660, H = 400, L = 60, R = 500, T = 24, B = 356;
-      var PMIN = 80, PMAX = 126;
-      var upKey = 'h';
-      host.innerHTML = '';
-      var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': '可拖动的单根 K 线编辑图' });
-      svg.setAttribute('class', 'ed-svg');
+      var svg = svgEl('svg', { class: 'ed-svg', role: 'group', 'aria-label': '单根 K 线，拖动价格或用方向键微调' });
+      var plot = svgEl('g', { 'aria-hidden': true });
+      svg.appendChild(plot);
       host.appendChild(svg);
-      var gGrid = svgEl('g'), gDyn = svgEl('g');
-      svg.appendChild(gGrid); svg.appendChild(gDyn);
-
-      function y(price) { return T + (PMAX - price) / (PMAX - PMIN) * (B - T); }
-      function priceAt(py) { return PMAX - (py - T) / (B - T) * (PMAX - PMIN); }
-
-      [80, 90, 100, 110, 120].forEach(function (price) {
-        var yy = y(price);
-        gGrid.appendChild(svgEl('line', { x1: L, x2: R, y1: yy, y2: yy, class: 'ed-gridline' }));
-        var t = svgEl('text', { x: L - 10, y: yy + 3.5, class: 'ed-axis', 'text-anchor': 'end' });
-        t.textContent = price.toFixed(0);
-        gGrid.appendChild(t);
+      var drag = null, scale = 1;
+      var fields = [['h', '最高', 'High'], ['o', '开盘', 'Open'], ['c', '收盘', 'Close'], ['l', '最低', 'Low']];
+      // Keep controls mounted during redraws so keyboard focus and a captured
+      // drag survive a change in price order.
+      var rows = fields.map(function (field) {
+        var key = field[0];
+        var handle = svgEl('g', { role: 'slider', class: 'ed-handle', 'data-key': key,
+          tabindex: '0', 'aria-label': field[1] + '价', 'aria-orientation': 'vertical' });
+        var bg = svgEl('rect', { x: 0, y: -18, height: 36, rx: 8, class: 'ed-chip' });
+        var name = svgEl('text', { x: 12, y: 4, class: 'ed-handle-label' });
+        var value = svgEl('text', { y: 4, class: 'ed-chip-text', 'text-anchor': 'end' });
+        var grip = svgEl('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4,
+          d: 'M-4 -3 l4 -4 4 4 M-4 3 l4 4 4 -4' });
+        handle.append(bg, name, value, grip);
+        svg.appendChild(handle);
+        handle.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0 || drag) return;
+          e.preventDefault();
+          handle.focus({ preventScroll: true });
+          handle.setPointerCapture(e.pointerId);
+          drag = { id: e.pointerId, y: e.clientY, start: state.b1[key] };
+        });
+        handle.addEventListener('pointermove', function (e) {
+          if (drag && drag.id === e.pointerId) change(key, drag.start + (drag.y - e.clientY) / scale);
+        });
+        handle.addEventListener('lostpointercapture', function (e) {
+          if (drag && drag.id === e.pointerId) drag = null;
+        });
+        handle.addEventListener('keydown', function (e) {
+          if (e.ctrlKey || e.altKey || e.metaKey) return;
+          var v = state.b1[key];
+          var keys = { ArrowUp: v + 0.1, ArrowRight: v + 0.1, ArrowLeft: v - 0.1,
+            ArrowDown: v - 0.1, Home: 80, End: 125, PageUp: v + 1, PageDown: v - 1 };
+          if (keys[e.key] == null) return;
+          e.preventDefault(); change(key, keys[e.key]);
+        });
+        return { key: key, label: field[1], en: field[2], handle: handle, bg: bg, name: name, value: value, grip: grip };
       });
-      var cap = svgEl('text', { x: L, y: 15, class: 'ed-cap' });
-      cap.textContent = '价格（元）';
-      gGrid.appendChild(cap);
-
-      function drag(e) {
-        var key = e.target.getAttribute('data-key');
-        if (!key) return;
-        e.preventDefault();
-        upKey = key;
-        host.setPointerCapture && host.setPointerCapture(e.pointerId);
-        svg.setPointerCapture && svg.setPointerCapture(e.pointerId);
-        move(e);
-      }
-      function move(e) {
-        if (!upKey) return;
-        var pt = svg.createSVGPoint();
-        pt.x = e.clientX; pt.y = e.clientY;
-        var loc = pt.matrixTransform(svg.getScreenCTM().inverse());
-        var price = Math.round(Math.min(PMAX, Math.max(PMIN, priceAt(loc.y))) * 2) / 2;
-        var b = state.b1;
-        if (upKey === 'h') b.h = Math.max(price, b.o, b.c);
-        else if (upKey === 'l') b.l = Math.min(price, b.o, b.c);
-        else if (upKey === 'o') b.o = Math.min(Math.max(price, b.l), b.h);
-        else if (upKey === 'c') b.c = Math.min(Math.max(price, b.l), b.h);
+      function change(key, value) {
+        var price = core.clamp(Math.round(value * 10) / 10, 80, 125);
+        if (price === state.b1[key]) return;
+        state.b1[key] = price;
+        clampBars(key);
         onChange();
       }
-      function stop() { upKey = null; }
-      svg.addEventListener('pointerdown', drag);
-      svg.addEventListener('pointermove', function (e) { if (upKey) move(e); });
-      svg.addEventListener('pointerup', stop);
-      svg.addEventListener('pointercancel', stop);
-
-      function draw() {
-        while (gDyn.firstChild) gDyn.removeChild(gDyn.firstChild);
-        var b = state.b1;
-        var col = charts.colorsFor(state.market, charts.palette());
-        var up = b.c >= b.o;
-        var color = up ? col.up : col.down;
-        var cx = 300, bw = 64;
-        // body
-        var top = y(Math.max(b.o, b.c)), bot = y(Math.min(b.o, b.c));
-        gDyn.appendChild(svgEl('line', { x1: cx, x2: cx, y1: y(b.h), y2: y(b.l), stroke: color, 'stroke-width': 2 }));
-        if (Math.abs(bot - top) < 1.2) {
-          gDyn.appendChild(svgEl('line', { x1: cx - bw / 2, x2: cx + bw / 2, y1: top, y2: top, stroke: color, 'stroke-width': 3 }));
-        } else if (state.fill === 'hollow') {
-          gDyn.appendChild(svgEl('rect', { x: cx - bw / 2, y: top, width: bw, height: bot - top, fill: 'var(--panel)', stroke: color, 'stroke-width': 2 }));
-        } else {
-          gDyn.appendChild(svgEl('rect', { x: cx - bw / 2, y: top, width: bw, height: bot - top, fill: color, opacity: '.9' }));
-        }
-        // anatomy labels
-        function label(txt, yy, cls) {
-          var t = svgEl('text', { x: cx + bw / 2 + 12, y: yy + 4, class: 'ed-label ' + (cls || '') });
-          t.textContent = txt;
-          gDyn.appendChild(t);
-        }
-        if (y(b.h) < top - 6) label('上影线', (y(b.h) + top) / 2);
-        if (bot < y(b.l) - 6) label('下影线', (bot + y(b.l)) / 2);
-        if (bot - top > 14) label('实体', (top + bot) / 2);
-        // handles + value chips (chips are nudged apart when prices are close)
-        var rows = [['h', b.h, '最高 High'], ['o', b.o, '开盘 Open'], ['c', b.c, '收盘 Close'], ['l', b.l, '最低 Low']]
-          .map(function (it) { return { key: it[0], price: it[1], name: it[2], hy: y(it[1]) }; })
-          .sort(function (a, b2) { return a.hy - b2.hy; });
-        var lastChip = -99;
-        rows.forEach(function (row) {
-          row.chipY = Math.max(row.hy, lastChip + 23);
-          row.chipY = Math.min(row.chipY, H - 16);
-          lastChip = row.chipY;
-        });
-        rows.forEach(function (row) {
-          gDyn.appendChild(svgEl('line', { x1: cx + bw / 2, x2: 552, y1: row.hy, y2: row.hy, class: 'ed-leader' }));
-          gDyn.appendChild(svgEl('line', { x1: 552, x2: 600, y1: row.hy, y2: row.chipY, class: 'ed-leader' }));
-          var labelBg = svgEl('rect', { x: 602, y: row.chipY - 10, width: 56, height: 20, rx: 4, class: 'ed-chip' });
-          gDyn.appendChild(labelBg);
-          var t = svgEl('text', { x: 630, y: row.chipY + 4, class: 'ed-chip-text' });
-          t.textContent = row.price.toFixed(1);
-          gDyn.appendChild(t);
-          var tt = svgEl('text', { x: 546, y: row.hy + 4, class: 'ed-handle-label' });
-          tt.textContent = row.name;
-          gDyn.appendChild(tt);
-          var c = svgEl('circle', { cx: 566, cy: row.hy, r: 8, class: 'ed-handle', 'data-key': row.key, tabindex: '0' });
-          c.setAttribute('fill', 'var(--panel-3)');
-          c.setAttribute('stroke', color);
-          c.setAttribute('stroke-width', '2');
-          gDyn.appendChild(c);
-        });
-        // constraint status
-        var ok = b.l <= Math.min(b.o, b.c) + 1e-9 && Math.max(b.o, b.c) <= b.h + 1e-9;
-        var note = svgEl('text', { x: 60, y: 388, class: 'ed-status' });
-        note.textContent = '约束：Low ' + b.l.toFixed(1) + ' ≤ min(O,C) ' + Math.min(b.o, b.c).toFixed(1) +
-          ' ≤ max(O,C) ' + Math.max(b.o, b.c).toFixed(1) + ' ≤ High ' + b.h.toFixed(1) + (ok ? '  ✓' : '  ✗');
-        gDyn.appendChild(note);
+      function text(x, y, label, cls, anchor) {
+        var t = svgEl('text', { x: x, y: y, class: cls, 'text-anchor': anchor || 'start' });
+        t.textContent = label;
+        plot.appendChild(t);
       }
-      return { draw: draw, svg: svg };
+      function draw() {
+        var w = host.clientWidth, h = host.clientHeight;
+        if (!w || !h) return;
+        svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        plot.replaceChildren();
+        var b = state.b1, an = core.candleAnatomy(b), colors = charts.colorsFor(state.market, p);
+        var color = an.type === 'doji' ? p.muted : b.c > b.o ? colors.up : colors.down;
+        var wide = w >= 510, chip = wide ? 176 : 119, left = w - chip - 12;
+        var cx = Math.round(left * 0.52 + 8), half = Math.min(42, left * 0.115);
+        var top = 48, bottom = h - 52;
+        scale = (bottom - top) / 45;
+        function y(price) { return top + (125 - price) * scale; }
+        text(14, 23, '价格（元）', 'ed-cap');
+        text(w - 14, 23, (an.doji ? '十字星' : an.type === 'yang' ? '阳线' : an.type === 'yin' ? '阴线' : '一字线') +
+          '  ·  实体 ' + an.body.toFixed(1), 'ed-cap', 'end');
+        [80, 90, 100, 110, 120].forEach(function (price) {
+          plot.appendChild(svgEl('line', { x1: 38, x2: left - 16, y1: y(price), y2: y(price), class: 'ed-gridline' }));
+          text(32, y(price) + 4, price, 'ed-axis', 'end');
+        });
+        var bodyTop = y(Math.max(b.o, b.c)), bodyBottom = y(Math.min(b.o, b.c));
+        plot.appendChild(svgEl('line', { x1: cx, x2: cx, y1: y(b.h), y2: y(b.l), stroke: color, 'stroke-width': 2 }));
+        plot.appendChild(svgEl('rect', { x: cx - half, y: bodyTop, width: 2 * half,
+          height: Math.max(1, bodyBottom - bodyTop), stroke: color, 'stroke-width': 1.5,
+          fill: state.fill === 'hollow' ? 'var(--panel)' : color }));
+        function annotate(a, z, label) {
+          if (cx - half > 85 && z - a > 10) text(cx - half - 8, (a + z) / 2 + 4, label, 'ed-label', 'end');
+        }
+        annotate(y(b.h), bodyTop, '上影线');
+        annotate(bodyTop, bodyBottom, '实体');
+        annotate(bodyBottom, y(b.l), '下影线');
+
+        // Space the four chips around their true positions, including equal
+        // prices and extremes. The leader still starts at the exact quote.
+        var order = rows.slice().sort(function (a, z) { return b[z.key] - b[a.key]; });
+        var gap = 42;
+        // Center each cluster on its original prices. Separated handles
+        // keep their exact y positions as the rest of the candle changes.
+        var clusters = [];
+        order.forEach(function (row, i) {
+          clusters.push({ count: 1, mean: y(b[row.key]) - gap * i });
+          while (clusters.length > 1 && clusters.at(-2).mean > clusters.at(-1).mean) {
+            var tail = clusters.pop(), head = clusters.at(-1);
+            head.mean = (head.mean * head.count + tail.mean * tail.count) / (head.count + tail.count);
+            head.count += tail.count;
+          }
+        });
+        var index = 0;
+        clusters.forEach(function (group) {
+          for (var j = 0; j < group.count; j++) {
+            order[index].cy = Math.max(top, group.mean) + gap * index;
+            index++;
+          }
+        });
+        for (var i = order.length - 1; i >= 0; i--) {
+          var next = i < order.length - 1 ? order[i + 1].cy : bottom + gap;
+          order[i].cy = Math.min(order[i].cy, next - gap);
+        }
+        rows.forEach(function (row) {
+          var key = row.key, value = b[key], origin = y(value);
+          var from = cx + (value >= Math.min(b.o, b.c) && value <= Math.max(b.o, b.c) ? half : 0);
+          var bend = cx + half + (left - cx - half) * 0.28;
+          plot.appendChild(svgEl('polyline', { points: [from, origin, bend, origin, left - 10, row.cy, left, row.cy].join(' '), class: 'ed-leader' }));
+          plot.appendChild(svgEl('circle', { cx: from, cy: origin, r: 3, fill: color }));
+          row.handle.setAttribute('transform', 'translate(' + left + ' ' + row.cy + ')');
+          row.handle.setAttribute('aria-valuenow', value);
+          row.handle.setAttribute('aria-valuetext', value.toFixed(1) + ' 元');
+          row.handle.setAttribute('aria-valuemin', key === 'h' ? Math.max(b.o, b.c) : key === 'l' ? 80 : b.l);
+          row.handle.setAttribute('aria-valuemax', key === 'l' ? Math.min(b.o, b.c) : key === 'h' ? 125 : b.h);
+          row.bg.setAttribute('width', chip);
+          row.name.textContent = row.label + (wide ? '  ' + row.en : '');
+          row.value.setAttribute('x', chip - 30);
+          row.value.textContent = value.toFixed(1);
+          row.grip.setAttribute('transform', 'translate(' + (chip - 15) + ' 0)');
+        });
+        text(w / 2, h - 16, wide ? '最低 ≤ min(开盘, 收盘) ≤ max(开盘, 收盘) ≤ 最高' :
+          '最低 ≤ 开盘、收盘 ≤ 最高', 'ed-status', 'middle');
+      }
+      var observer = new ResizeObserver(draw);
+      observer.observe(host);
+      return { draw: draw, destroy: function () { observer.disconnect(); svg.remove(); } };
     }
 
     /* ================= B2 ================= */
@@ -505,18 +526,19 @@
     /* ================= render ================= */
     function clampBars(key) {
       var b = st.b1;
+      b[key] = Math.round(b[key] * 10) / 10;
       if (key === 'h') b.h = Math.max(b.h, b.o, b.c);
       if (key === 'l') b.l = Math.min(b.l, b.o, b.c);
       b.o = Math.min(Math.max(b.o, b.l), b.h);
       b.c = Math.min(Math.max(b.c, b.l), b.h);
-      if (b.h - b.l < 1) b.h = b.l + 1;
     }
 
     function render() {
       var mode = st.mode;
-      wrapB1.style.display = mode === 'b1' ? '' : 'none';
-      wrapB2.style.display = mode === 'b2' ? '' : 'none';
-      wrapB3.style.display = mode === 'b3' ? '' : 'none';
+      ctx.sourceBadge.textContent = mode === 'b3' && sourceKind === 'import' ? '本地导入' : 'SIMULATED';
+      wrapB1.style.display = mode === 'b1' ? 'flex' : 'none';
+      wrapB2.style.display = mode === 'b2' ? 'flex' : 'none';
+      wrapB3.style.display = mode === 'b3' ? 'flex' : 'none';
       wrapB4.style.display = mode === 'b4' ? '' : 'none';
       gB1.style.display = mode === 'b1' ? '' : 'none';
       gB2.style.display = mode === 'b2' ? '' : 'none';
@@ -538,7 +560,7 @@
         var an = core.candleAnatomy(b);
         editor.draw();
         metB1.set({
-          type: an.type === 'yang' ? '阳线' : an.type === 'yin' ? '阴线' : '十字星',
+          type: an.doji ? '十字星' : an.type === 'yang' ? '阳线' : an.type === 'yin' ? '阴线' : '一字线',
           body: an.body.toFixed(2), upper: an.upper.toFixed(2), lower: an.lower.toFixed(2),
           range: ((b.h - b.l) / b.o * 100).toFixed(2) + '%',
           arrow: (b.c - b.o >= 0 ? '+' : '') + (b.c - b.o).toFixed(2)
@@ -581,11 +603,11 @@
         per: basePer === '1m' ? perRaw + ' 根 1m' : (perRaw ? perRaw + ' 个交易日' : '—'),
         vol: ui.fmt.compact(arr[arr.length - 1].v)
       }, {});
-      var srcLabel = sourceKind === 'import' ? ('导入 · ' + (importRes.meta.sourceName || '本地文件')) : '模拟数据';
+      var srcLabel = sourceKind === 'import' ? ('导入 · ' + ui.escapeText(importRes.meta.sourceName || '本地文件')) : '模拟数据';
       b3Info.innerHTML = '<span>数据源：<b>' + srcLabel + '</b> · 基础序列 <b>' + ui.fmt.int(raw.length) + '</b> 根' +
         (basePer === '1m' ? ' 1 分钟 K 线' : '日线') + '（' + ui.fmt.date(raw[0].t) + ' → ' + ui.fmt.date(raw[raw.length - 1].t) + '）</span>' +
         '<span>当前：<b>' + core.PERIOD_LABEL[per] + '</b> · ' + arr.length + ' 根 · ' + (basePer === '1m' ? '每根约 ' + perRaw + ' 根 1m' : '每根约 ' + perRaw + ' 个交易日') + '</span>';
-      formulaBox.innerHTML = '聚合规则：Open = 首根开盘，High = 区间最高，Low = 区间最低，<br>Close = 末根收盘，Volume = 区间成交量之和。<br>鼠标滚轮缩放、拖动平移、悬停查看 OHLC。';
+      formulaBox.innerHTML = '聚合规则：Open = 首根开盘，High = 区间最高，Low = 区间最低，<br>Close = 末根收盘，Volume = 区间成交量之和。<br>点击图表后滚轮缩放，拖动平移，悬停查看 OHLC。';
     }
 
     function renderB4() {
@@ -636,11 +658,9 @@
     }
 
     var onImport = function (res) {
-      if (!res || !res.candles || !res.candles.length) return;
-      importRes = res;
-      srcNote.innerHTML = '已接收导入数据（' + ui.fmt.int(res.candles.length) + ' 根，来源：' + (res.meta.sourceName || '本地文件') +
-        '）。当前仍显示' + (sourceKind === 'import' ? '导入数据' : '模拟数据') + '，可随时切换。';
-      applySource('import');
+      importRes = res && res.candles && res.candles.length ? res : null;
+      ctx.takeover();
+      applySource(importRes ? 'import' : 'sim');
     };
     SM.bus.on('sm:data', onImport);
 
@@ -650,7 +670,7 @@
       apply: apply,
       destroy: function () {
         SM.bus.off('sm:data', onImport);
-        editor.svg.remove();
+        editor.destroy();
         b2Chart.destroy(); b3Chart.destroy(); b4Chart.destroy(); pathChart.destroy();
       }
     };

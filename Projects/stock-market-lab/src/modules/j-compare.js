@@ -145,7 +145,7 @@
     var body = ui.el('div', 'j-body');
     root.appendChild(body);
 
-    var p = charts.palette();
+    var p = charts.tokens;
     var ctrls = {};
     var groups = [];
 

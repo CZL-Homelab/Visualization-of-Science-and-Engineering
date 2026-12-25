@@ -59,7 +59,7 @@
     host.innerHTML = '';
     var candles = SM.datasets.heroCandles();
     var closes = candles.map(function (c) { return c.c; });
-    var p = charts.palette();
+    var p = charts.tokens;
     var hiIdx = 0, loIdx = 0;
     candles.forEach(function (c, i) {
       if (c.h > candles[hiIdx].h) hiIdx = i;
@@ -73,8 +73,8 @@
         { name: 'MA30', values: core.ma(closes, 30), color: p.violet, width: 1 }
       ],
       markers: [
-        { index: hiIdx, price: candles[hiIdx].h, text: '4258.86', color: p.red, dir: 'down' },
-        { index: loIdx, price: candles[loIdx].l, text: '3574.27', color: p.green, dir: 'up' }
+        { index: hiIdx, price: candles[hiIdx].h, text: candles[hiIdx].h.toFixed(2), color: p.red, dir: 'down' },
+        { index: loIdx, price: candles[loIdx].l, text: candles[loIdx].l.toFixed(2), color: p.green, dir: 'up' }
       ],
       label: '示例周 K 线：上证指数形态的教学模拟'
     });
@@ -124,7 +124,10 @@
     $('stageKicker').textContent = 'MODULE ' + def.id + ' / ' + (def.en || '').toUpperCase();
     $('stageTitle').textContent = def.title;
     $('stageSub').textContent = def.subtitle || '';
+    var sourceBadge = document.querySelector('#lab .sim-badge');
+    sourceBadge.textContent = 'SIMULATED';
     var ctx = {
+      sourceBadge: sourceBadge,
       stage: stageBody, panel: panel, id: def.id, def: def,
       sceneIndex: function () { return state.scene; },
       takeover: function () { takeover(); },
@@ -160,8 +163,9 @@
       b.title = (i + 1) + '. ' + scene.title;
       b.setAttribute('aria-label', '第 ' + (i + 1) + ' 幕：' + scene.title);
       b.addEventListener('click', function () {
+        pause();
         applyScene(i);
-        if (!state.playing) setStatus('手动模式', '');
+        setStatus('手动模式', '');
       });
       host.appendChild(b);
     });
@@ -406,23 +410,23 @@
   function handleImport(text, name) {
     var res;
     try { res = SM.datasets.parseImport(text, { sourceName: name || '粘贴内容' }); }
-    catch (err) { setImportStatus('解析失败：' + (err.message || err), 'err'); return; }
+    catch (err) { setImportStatus('解析失败：' + ui.escapeText(err.message || err), 'err'); return; }
     if (!res.ok) {
-      var errs = (res.errors || []).slice(0, 3).map(function (e) { return typeof e === 'string' ? e : ((e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e)); }).join('<br>');
+      var errs = (res.errors || []).slice(0, 3).map(function (e) { return typeof e === 'string' ? e : ((e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e)); }).map(ui.escapeText).join('<br>');
       setImportStatus('<b>无法载入。</b><br>' + (errs || '没有可用的数据行。'), 'err');
       return;
     }
     SM.data.import = res;
     var first = res.candles[0], last = res.candles[res.candles.length - 1];
     var range = ui.fmt.date(first.t) + ' → ' + ui.fmt.date(last.t);
-    var warn = (res.warnings || []).length ? '<br><span class="muted">提示：' + res.warnings.slice(0, 3).join('；') + '</span>' : '';
-    setImportStatus('<b>已载入 ' + res.candles.length + ' 根 K 线</b>（来源：' + (name || '粘贴内容') + '）<br>' +
+    var warn = (res.warnings || []).length ? '<br><span class="muted">提示：' + res.warnings.slice(0, 3).map(ui.escapeText).join('；') + '</span>' : '';
+    setImportStatus('<b>已载入 ' + res.candles.length + ' 根 K 线</b>（来源：' + ui.escapeText(name || '粘贴内容') + '）<br>' +
       '时间范围 ' + range + ' · 时区按本地解释 · 币种/复权状态未说明<br>' +
       '<button class="btn sm" type="button" id="useImport">在 K 线实验室查看</button>' + warn, 'good');
     $('useImport').addEventListener('click', function () {
       openModule('B', 4);
-      $('lab').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setTimeout(function () { SM.bus.emit('sm:data', res); }, 60);
+      SM.bus.emit('sm:data', res);
+      $('lab').scrollIntoView({ block: 'start' });
     });
     SM.bus.emit('sm:data', res);
   }

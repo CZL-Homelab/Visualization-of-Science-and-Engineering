@@ -13,7 +13,7 @@
 
   function mount(ctx) {
     var st = Object.assign({}, DEFAULT);
-    var p = charts.palette();
+    var p = charts.tokens;
     var stage = ctx.stage;
     var panel = ctx.panel;
 

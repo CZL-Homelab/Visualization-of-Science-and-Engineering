@@ -452,7 +452,7 @@
       }
     }
 
-    var p = charts.palette();
+    var p = charts.tokens;
 
     function updateS1() {
       var cos = companies(), total = 0;

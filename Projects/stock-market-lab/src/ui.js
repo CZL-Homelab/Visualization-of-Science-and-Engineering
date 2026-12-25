@@ -306,8 +306,16 @@
 
   function spacer(h) { var d = el('div'); d.style.height = (h || 6) + 'px'; return d; }
 
+  // File names and parser messages are user text, including when inserted
+  // into status messages with static emphasis or controls.
+  function escapeText(value) {
+    var span = document.createElement('span');
+    span.textContent = String(value);
+    return span.innerHTML;
+  }
+
   SM.ui = {
-    el: el, clear: clear, fmt: fmt, onChange: onChange,
+    escapeText: escapeText, el: el, clear: clear, fmt: fmt, onChange: onChange,
     section: section, slider: slider, select: select, seg: seg, check: check, number: number,
     metrics: metrics, formula: formula, note: note, warn: warn, ok: ok,
     table: table, button: button, row: row, legend: legend, reset: reset, download: download, spacer: spacer
