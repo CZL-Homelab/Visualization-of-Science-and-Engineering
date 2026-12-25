@@ -84,7 +84,7 @@
     var s = app.scene;
     if (app.playing && app.engine.clock.running) {
       app.elapsed += raw * app.speed;
-      var dur = sceneDuration(s);
+      var dur = app.duration;
       $('directorBar').style.width = Math.min(100, app.elapsed / dur * 100) + '%';
       if (app.elapsed >= dur) {
         if (app.index < C.SCENES.length - 1) goScene(app.index + 1, false);
@@ -114,9 +114,14 @@
     else app.stell.update(time);
     if (app.instrument && app.instrument.tick) app.instrument.tick(time);
   }
-  function sceneDuration(s) {
-    var chars = (s.body || []).join('').replace(/<[^>]+>/g, '').length;
-    return Math.min(34, Math.max(15, 9 + chars * 0.085));
+  function mountScene(s, instant) {
+    // Count the visible reading once per scene, before setting pulse timing.
+    var body = $('sceneBody');
+    body.innerHTML = (s.body || []).map(function (p) { return '<p>' + p + '</p>'; }).join('');
+    app.duration = Math.min(34, Math.max(15, 9 + body.textContent.length * 0.085));
+    applyWorld(s, instant);
+    mountPanel(s);
+    refreshNav();
   }
 
   function shotFor(s, exploded) {
@@ -215,7 +220,7 @@
         app.effects.setQ(s.q || 3, !!s.toroidalOnly);
         if (s.pulse) {
           app.pulseManual = false;
-          app.pulseAnim = { from: s.pulse[0], to: s.pulse[1], t: 0, dur: Math.max(8, sceneDuration(s) * 0.8) };
+          app.pulseAnim = { from: s.pulse[0], to: s.pulse[1], t: 0, dur: Math.max(8, app.duration * 0.8) };
           app.pulseT = app.engine.clock.running ? s.pulse[0] : s.pulse[1];
           app.effects.set(C.pulse(app.pulseT).fx);
         } else app.effects.set(s.fx || {});
@@ -284,7 +289,6 @@
     $('sceneChapter').textContent = chapter ? chapter.n + ' · ' + chapter.title : 'FUSION LAB';
     $('sceneCount').textContent = chapter ? '第 ' + (chapter.scenes.indexOf(s.index) + 1) + ' / ' + chapter.scenes.length + ' 幕' : '导览';
     $('sceneTitle').textContent = s.title;
-    $('sceneBody').innerHTML = (s.body || []).map(function (p) { return '<p>' + p + '</p>'; }).join('');
     var n = $('sceneNote'); n.hidden = !s.note; n.textContent = s.note || '';
     $('hudKicker').textContent = chapter ? chapter.n + ' / ' + chapter.en : 'ITER · TOKAMAK';
     $('hudTitle').textContent = chapter ? s.title : '';
@@ -355,9 +359,7 @@
     app.seen[app.scene.id] = 1;
     try { localStorage.setItem('fusion-lab-seen', Object.keys(app.seen).join(',')); } catch (e) { /* ignore */ }
     $('directorBar').style.width = '0%';
-    applyWorld(app.scene, instant);
-    mountPanel(app.scene);
-    refreshNav();
+    mountScene(app.scene, instant);
     try { history.replaceState(null, '', '#' + app.scene.id); } catch (e) { /* file:// in some browsers */ }
   }
   app.goScene = function (which, manual) {
@@ -462,7 +464,7 @@
     $('nextScene').addEventListener('click', function () { goScene(Math.max(0, app.index + 1), true); });
     $('playScenes').addEventListener('click', function () {
       if (app.index < 0) { goScene(0, false); setPlaying(true); return; }
-      if (!app.playing && app.index >= C.SCENES.length - 1 && app.elapsed >= sceneDuration(app.scene)) goScene(0, false);
+      if (!app.playing && app.index >= C.SCENES.length - 1 && app.elapsed >= app.duration) goScene(0, false);
       setPlaying(!app.playing);
     });
     $('microSteps').addEventListener('click', function (event) {
@@ -513,7 +515,7 @@
     if (C.SCENES.some(function (s) { return s.id === hash; })) goScene(hash, true, true);
     else {
       $('stage').classList.add('intro-on');
-      applyWorld(INTRO, true); mountPanel(INTRO); refreshNav();
+      mountScene(INTRO, true);
     }
     setPlaying(false);
   }

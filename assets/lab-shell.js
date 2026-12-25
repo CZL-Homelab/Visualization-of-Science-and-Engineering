@@ -83,6 +83,31 @@
 
   if (!bench) return;
 
+  // Render filenames, parsing errors and user-provided metadata as text.
+  window.CZLImportStatus = function (title, cls, { source, lines = [], warning, action } = {}) {
+    const host = document.getElementById('importStatus');
+    host.className = 'import-status' + (cls ? ' ' + cls : '');
+    const label = document.createElement(cls ? 'b' : 'span');
+    label.textContent = title;
+    host.replaceChildren(label);
+    if (source) host.append('（来源：' + source + '）');
+    for (const line of lines) host.append(document.createElement('br'), String(line));
+    if (warning) {
+      const note = document.createElement('span');
+      note.className = 'muted';
+      note.textContent = warning;
+      host.append(document.createElement('br'), note);
+    }
+    if (!action) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'useImport';
+    button.className = 'btn sm';
+    button.textContent = action;
+    host.append(document.createElement('br'), button);
+    return button;
+  };
+
   // Reuse the buttons so advancing a scene preserves keyboard focus and scroll.
   window.CZLModuleList = function (modules, current, select, completed) {
     const list = document.getElementById('moduleList');

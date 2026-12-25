@@ -106,7 +106,8 @@
       state.inst = def.mount(ctx) || {};
     } catch (err) {
       console.error('模块挂载失败：' + def.id, err);
-      stageBody.innerHTML = '<div class="stage-error"><b>模块加载失败</b><p>' + String(err && err.message || err) + '</p></div>';
+      stageBody.innerHTML = '<div class="stage-error" role="alert"><b>模块加载失败</b><p></p></div>';
+      stageBody.querySelector('p').textContent = String(err && err.message || err);
       state.inst = {};
     }
     renderModuleList();
@@ -426,22 +427,23 @@
     if (uniq.length < 4) return { ok: false, errors: ['至少需要 2 个内部数据点。'].concat(errors) };
     return { ok: true, x: uniq.map(function (p) { return p[0]; }), y: uniq.map(function (p) { return p[1]; }), n: uniq.length, errors: errors };
   }
-  function setImportStatus(html, cls) {
-    var el = $('importStatus');
-    el.className = 'import-status' + (cls ? ' ' + cls : '');
-    el.innerHTML = html;
-  }
+  var setImportStatus = window.CZLImportStatus;
   function handleImport(text, name) {
     var res = parseXY(text);
-    if (!res.ok) { setImportStatus('<b>无法载入。</b><br>' + res.errors.slice(0, 3).join('<br>'), 'err'); return; }
+    if (!res.ok) {
+      setImportStatus('无法载入。', 'err', { lines: res.errors.slice(0, 3) });
+      return;
+    }
     res.key = 'c' + Date.now();
     DL.data.custom = res;
-    var eq = DL.eqFor('custom');
-    var az = eq.azeotrope;
-    setImportStatus('<b>已载入 ' + res.n + ' 个点</b>（来源：' + name + '）' + (az ? '<br>曲线在 x ≈ ' + az.x.toFixed(3) + ' 穿过对角线：恒沸点，xD 不能越过。' : '') +
-      (res.errors.length ? '<br><span class="muted">跳过：' + res.errors.slice(0, 2).join('；') + '</span>' : '') +
-      '<br><button class="btn sm" type="button" id="useImport">在 McCabe–Thiele 中查看</button>', 'good');
-    $('useImport').addEventListener('click', function () {
+    var az = DL.eqFor('custom').azeotrope;
+    var useImport = setImportStatus('已载入 ' + res.n + ' 个点', 'good', {
+      source: name,
+      lines: az ? ['曲线在 x ≈ ' + az.x.toFixed(3) + ' 穿过对角线：恒沸点，xD 不能越过。'] : [],
+      warning: res.errors.length ? '跳过：' + res.errors.slice(0, 2).join('；') : '',
+      action: '在 McCabe–Thiele 中查看'
+    });
+    useImport.addEventListener('click', function () {
       openModule('C', 0);
       if (state.inst && state.inst.apply) state.inst.apply({ sys: 'custom' });
       $('lab').scrollIntoView({ behavior: 'smooth', block: 'start' });

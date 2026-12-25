@@ -89,6 +89,7 @@ for page in OUT.rglob('*.html'):
         assert embedded_icon in text, f'{page}: embedded logo is stale'
         assert f'data-lab="{page.parent.name}"' in text, f'{page}: wrong entrance identity'
         if 'WebGLRenderer' in text:
+            assert 'crypto.getRandomValues(' in text, f'{page}: missing browser UUID adapter'
             assert any(notice and notice in text for notice in three_notices), f'{page}: missing Three.js license'
         # Every lab must list every registered lab once and mark only itself.
         destinations = [(page.parent / unquote(urlsplit(a['href']).path)).resolve()

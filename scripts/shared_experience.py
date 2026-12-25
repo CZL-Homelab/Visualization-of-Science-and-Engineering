@@ -19,12 +19,22 @@ def asset(name):
     return (ROOT / 'assets' / name).read_text(encoding='utf-8')
 
 
+def three_for_browser(code: str) -> str:
+    # The pinned r160.1 UUID helper obtains four 32-bit words from Math.random.
+    # Preserve its UUID formatting and the vendor source, but draw those words
+    # from browser Web Crypto in every standalone build, including file://.
+    original = 'const ' + ','.join(f'{name}=4294967295*Math.random()|0' for name in 'teni') + ';'
+    if code.count(original) != 1:
+        raise ValueError('Three.js UUID implementation changed. Review the browser build adapter.')
+    return code.replace(original, 'const [t,e,n,i]=globalThis.crypto.getRandomValues(new Int32Array(4));')
+
+
 def inline_script(path: Path, attrs=''):
     """Keep the full license beside the library in standalone HTML downloads."""
     code = path.read_text(encoding='utf-8')
     if path.name == 'three.min.js':
         notice = path.with_name('THREE-LICENSE.txt').read_text(encoding='utf-8')
-        code = '/*!\n' + notice.rstrip() + '\n*/\n' + code
+        code = '/*!\n' + notice.rstrip() + '\n*/\n' + three_for_browser(code)
     return f'<script{attrs}>\n' + code.replace('</script', '<\\/script') + '\n</script>'
 
 

@@ -139,7 +139,8 @@
       state.inst = def.mount(ctx) || {};
     } catch (err) {
       console.error('模块挂载失败：' + def.id, err);
-      stageBody.innerHTML = '<div class="stage-error"><b>模块加载失败</b><p>' + String(err && err.message || err) + '</p></div>';
+      stageBody.innerHTML = '<div class="stage-error" role="alert"><b>模块加载失败</b><p></p></div>';
+      stageBody.querySelector('p').textContent = String(err && err.message || err);
       state.inst = {};
     }
     renderModuleList();
@@ -401,29 +402,28 @@
   /* ------------------------------------------------------------------ */
   /*  Data import                                                       */
   /* ------------------------------------------------------------------ */
-  function setImportStatus(html, cls) {
-    var el = $('importStatus');
-    el.className = 'import-status' + (cls ? ' ' + cls : '');
-    el.innerHTML = html;
-  }
-
+  var setImportStatus = window.CZLImportStatus;
   function handleImport(text, name) {
     var res;
     try { res = SM.datasets.parseImport(text, { sourceName: name || '粘贴内容' }); }
-    catch (err) { setImportStatus('解析失败：' + ui.escapeText(err.message || err), 'err'); return; }
+    catch (err) { setImportStatus('解析失败：' + (err.message || err), 'err'); return; }
     if (!res.ok) {
-      var errs = (res.errors || []).slice(0, 3).map(function (e) { return typeof e === 'string' ? e : ((e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e)); }).map(ui.escapeText).join('<br>');
-      setImportStatus('<b>无法载入。</b><br>' + (errs || '没有可用的数据行。'), 'err');
+      var lines = (res.errors || []).slice(0, 3).map(function (e) {
+        return typeof e === 'string' ? e : (e.row ? '第 ' + e.row + ' 行：' : '') + (e.message || e);
+      });
+      setImportStatus('无法载入。', 'err', { lines: lines.length ? lines : ['没有可用的数据行。'] });
       return;
     }
     SM.data.import = res;
     var first = res.candles[0], last = res.candles[res.candles.length - 1];
     var range = ui.fmt.date(first.t) + ' → ' + ui.fmt.date(last.t);
-    var warn = (res.warnings || []).length ? '<br><span class="muted">提示：' + res.warnings.slice(0, 3).map(ui.escapeText).join('；') + '</span>' : '';
-    setImportStatus('<b>已载入 ' + res.candles.length + ' 根 K 线</b>（来源：' + ui.escapeText(name || '粘贴内容') + '）<br>' +
-      '时间范围 ' + range + ' · 时区按本地解释 · 币种/复权状态未说明<br>' +
-      '<button class="btn sm" type="button" id="useImport">在 K 线实验室查看</button>' + warn, 'good');
-    $('useImport').addEventListener('click', function () {
+    var useImport = setImportStatus('已载入 ' + res.candles.length + ' 根 K 线', 'good', {
+      source: name || '粘贴内容',
+      lines: ['时间范围 ' + range + ' · 时区按本地解释 · 币种/复权状态未说明'],
+      warning: (res.warnings || []).length ? '提示：' + res.warnings.slice(0, 3).join('；') : '',
+      action: '在 K 线实验室查看'
+    });
+    useImport.addEventListener('click', function () {
       openModule('B', 4);
       SM.bus.emit('sm:data', res);
       $('lab').scrollIntoView({ block: 'start' });

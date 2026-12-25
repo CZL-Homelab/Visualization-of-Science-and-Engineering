@@ -65,6 +65,36 @@ async function checkCatalog(page) {
   assert.equal(drew, 'true', 'The catalog WebGL mesh never reached the screen');
 }
 
+async function checkImport(page, slug) {
+  const result = await page.evaluate(async stock => {
+    const byId = id => document.getElementById(id);
+    const name = 'A&B <sample> 12.csv';
+    const data = stock ? window.SM.datasets.templateCSV() : 'x,y\n0,0\n0.3,0.5\n0.6,0.8\n1,1\n';
+    const files = new DataTransfer();
+    files.items.add(new File([data], name, {type: 'text/csv'}));
+    const input = byId('importFile'), status = byId('importStatus');
+    input.files = files.files;
+    const handled = new Promise(resolve => {
+      const changed = new MutationObserver(() => { changed.disconnect(); resolve(); });
+      changed.observe(status, {childList: true});
+    });
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+    await handled;
+    const literal = status.textContent.includes(name) && !status.querySelector('sample');
+    byId('useImport').click();
+    const selected = document.querySelector('[data-mod][aria-current=true]').dataset.mod;
+    byId('importClear').click();
+    const cleared = !input.files.length && !byId('useImport') && !status.textContent.includes(name);
+    byId('importText').value = 'single-column';
+    byId('importPaste').click();
+    return { literal, selected, cleared, invalid: status.classList.contains('err') };
+  }, slug === 'stock-market-lab');
+  assert.deepEqual(result, {
+    literal: true, selected: slug === 'stock-market-lab' ? 'B' : 'C', cleared: true, invalid: true
+  });
+  await page.settle();
+}
+
 async function checkLab(page, project) {
   const { slug, highlight: { anchor } } = project;
   await page.open(slug, '#' + anchor);
@@ -75,6 +105,7 @@ async function checkLab(page, project) {
       directory: document.querySelectorAll('.dir-card').length,
       current: get('.dir-card.current h3').textContent,
       drawn: !!visible('#lab canvas[data-drawn=true]'),
+      uuid: window.THREE?.MathUtils.generateUUID(),
       menu: get('.backlink').getAttribute('href')
     };
     if (anchor.startsWith('module-')) {
@@ -117,7 +148,10 @@ async function checkLab(page, project) {
   assert.equal(result.directory, projects.length);
   assert.equal(result.current, project.title.split(' · ')[0]);
   assert.equal(result.menu, '../index.html#projects');
-  if (slug !== 'stock-market-lab') assert.ok(result.drawn, slug + ' did not render 3D geometry');
+  if (slug !== 'stock-market-lab') {
+    assert.ok(result.drawn, slug + ' did not render 3D geometry');
+    assert.match(result.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  }
   if (anchor.startsWith('module-')) {
     assert.equal(result.selected, anchor.slice(7));
     assert.equal(result.started, 'true');
@@ -253,6 +287,7 @@ withChrome(async page => {
     for (const project of projects) {
       await checkLab(page, project);
       await checkChrome(page, theme);
+      if (['stock-market-lab', 'distillation-lab'].includes(project.slug)) await checkImport(page, project.slug);
       console.log('PASS', width, theme, project.slug);
     }
   }
