@@ -19,14 +19,14 @@
     field: ['磁力线', '#58d8ff', 1], current: ['电流', '#ffd27a', 1], nbi: ['中性束', '#8fd2ff', 1], ec: ['电子回旋波', '#7dffa0', 1], ic: ['离子回旋波', '#ffa24a', 1],
     dPipe: ['氘', '#58d8ff', 1], tPipe: ['氚', '#ffa64a', 1], dtPipe: ['氘氚混合气', '#c78bff', 1], hePipe: ['氦', '#c9e265', 1],
     npCoil: ['非平面线圈', '#c98a4b', 1], plCoil: ['平面线圈', '#7f93b4', 1],
-    hot: ['热段', '#ff6a3d', 1], cold: ['冷段 / 给水', '#4f8dff', 1], steam: ['蒸汽', '#e8f0ff', 1], power: ['电力', '#ffe45c', 1]
+    hot: ['热段', '#ff6a3d', 1], cold: ['冷段', '#4f8dff', 1], feed: ['给水', '#57c9ff', 1], cooling: ['冷却水', '#50e2c4', 1], steam: ['蒸汽', '#e8f0ff', 1], power: ['电力', '#ffe45c', 1]
   };
   var ALL_LAYERS = ['cs', 'tf', 'pf', 'vessel', 'blanket', 'divertor', 'cryostat'];
   var INTRO = {
     id: 'intro', title: '七章，从一次反应到一座电站', cap: '', set: 'machine', layers: ALL_LAYERS, cut: 'onion',
     fx: { plasma: 1, heat: 0.75, particles: 0.8, strike: 0.9, neutrons: 0.6, alphas: 0.6, blanketHeat: 0.5 },
-    shot: { t: [4.5, 0.6, 0], az: 30, pol: 68, d: 50 }, spin: 0.05, labels: [],
-    body: ['可以跟着自动讲解从头看到尾，也可以跳到任意一章。每一幕都能拖动三维模型，右侧的仪器可以随时自己调。'],
+    shot: { t: [0, 0, 0], az: 26, pol: 66, d: 55 }, spin: 0.034, labels: [],
+    body: ['按章浏览，或跟随自动讲解。拖动模型改变视角，调节仪器观察变化。ITER 用于聚变研究，发电环节来自概念电站。'],
     panel: { type: 'toc' }
   };
 
@@ -56,7 +56,15 @@
     engine.addUpdater(update);
     engine.on('interact', function () { takeover(); });
     engine.on('pick', function (part) { if (part) app.selectPart(part === app.part ? null : part, true); });
-    if (FL.reducedMotion()) setMotion(false);
+    engine.on('reduce', function () { setMotion(false); });
+    engine.on('reset', resetView);
+    engine.on('lost', function (lost) {
+      if (lost) setMotion(false);
+      $('fallback').hidden = !lost;
+      $('fallback').querySelector('b').textContent = '三维显示中断，正在等待显卡恢复。';
+      $('stage').classList.toggle('no-gl', lost);
+    });
+    if (FL.reducedMotion() || !engine.ok) setMotion(false);
   }
 
   function anchor(a) {
@@ -83,6 +91,7 @@
         else setPlaying(false, '讲解结束');
       }
     }
+    s = app.scene;
     if (s.pulse && app.pulseAnim && !app.pulseManual && app.engine.clock.running) {
       var a = app.pulseAnim;
       a.t = Math.min(1, a.t + raw * app.speed / a.dur);
@@ -94,11 +103,15 @@
       if (app.fadeDir < 0 && app.engine.fade <= 0) { var fn = app.fadeThen; app.fadeThen = null; app.fadeDir = 1; if (fn) fn(); }
       else if (app.fadeDir > 0 && app.engine.fade >= 1) app.fadeDir = 0;
     }
-    app.tokamak.update(time, dt, raw);
-    app.effects.update(time, dt, raw);
-    app.plant.update(time, dt, raw);
-    app.micro.update(time, dt);
-    app.stell.update(time);
+    // When paused, controls apply immediately without advancing the clock.
+    var step = app.engine.clock.running && !app.engine.motion.matches ? raw : 1;
+    if (app.world === 'machine') {
+      app.effects.update(time, dt, step);
+      app.tokamak.update(time, dt, step);
+      app.plant.foundation.visible = !app.tokamak.explodeGoal && (!!s.plant || app.plant.person.visible || s.id === 'intro');
+      app.plant.update(time, dt, step);
+    } else if (app.world === 'micro') app.micro.update(time, dt);
+    else app.stell.update(time);
     if (app.instrument && app.instrument.tick) app.instrument.tick(time);
   }
   function sceneDuration(s) {
@@ -106,24 +119,92 @@
     return Math.min(34, Math.max(15, 9 + chars * 0.085));
   }
 
-  /* three separate 3D worlds share the stage; switching between them fades through black */
+  function shotFor(s, exploded) {
+    var shot = Object.assign({}, s.shot);
+    if (s.set === 'micro') { shot.minAspect = 1.48; return shot; }
+    if (s.cut === 'targets' && !exploded) shot.minAspect = 1.34;
+    var overview = /^(intro|b[2-6]|c[18]|e4|g[15])$/.test(s.id);
+    if (!overview && !exploded && (!s.plant || s.id === 'f1')) return shot;
+    var bounds = shot.bounds = [];
+    function cylinder(x, z, radius, low, high) {
+      for (var i = 0; i < 32; i++) {
+        var r = Math.PI * i / 16, px = x + radius * Math.cos(r), pz = z + radius * Math.sin(r);
+        bounds.push(new THREE.Vector3(px, low, pz), new THREE.Vector3(px, high, pz));
+      }
+    }
+    if (s.set === 'stellarator') {
+      cylinder(0, 0, 8, -2, 2);
+      return shot;
+    }
+    if (exploded) { shot.az = app.engine.view.az * 180 / Math.PI; shot.pol = 65; }
+    var tk = app.tokamak;
+    tk.order.forEach(function (id) {
+      var layer = tk.layers[id];
+      if (!layer.shown || (id === 'cryostat' && exploded > 0.34)) return;
+      layer.meshes.forEach(function (ms) {
+        if (ms.userData.cutAway) return;
+        if (!ms.geometry.boundingBox) ms.geometry.computeBoundingBox();
+        var b = ms.geometry.boundingBox;
+        for (var i = 0; i < 8; i++) {
+          var corner = new THREE.Vector3(i & 1 ? b.min.x : b.max.x, i & 2 ? b.min.y : b.max.y, i & 4 ? b.min.z : b.max.z);
+          bounds.push(corner.addScaledVector(ms.userData.dir, (exploded || 0) * ms.userData.dist));
+        }
+      });
+    });
+    if (!exploded && (s.plant || app.plant.person.visible || s.id === 'intro')) cylinder(0, 0, 15.2, FL.Plant.FLOOR, FL.Plant.FLOOR + 0.3);
+    if (app.plant.person.visible) bounds.push(app.plant.person.position.clone());
+    if (app.plant.person.visible && app.engine.w < 620) shot.fill = 0.76;
+    if (s.id === 'intro') shot.fill = 0.86;
+    if (s.plant) {
+      // Include both yards, without treating the off-site wire or the
+      // translucent vapour above the cooling tower as buildings.
+      function pad(left, right, back, front) {
+        [left, right].forEach(function (x) {
+          bounds.push(new THREE.Vector3(x, FL.Plant.FLOOR, back), new THREE.Vector3(x, FL.Plant.FLOOR, front));
+        });
+      }
+      if (s.plant.cycle) {
+        pad(-47, -13, -25, 29);
+        bounds.push(app.plant.anchors.stack, app.plant.anchors.iss);
+      }
+      if (s.plant.power) {
+        pad(14, 67, -24, 28);
+        cylinder(57, -12, 8.8, FL.Plant.FLOOR, 12.6);
+        pad(48, 67, 25, 37);
+        bounds.push(app.plant.anchors.grid);
+      }
+    }
+    return shot;
+  }
+
+  app.frameAssembly = function (seconds) {
+    app.engine.flyTo(shotFor(app.scene, app.tokamak.explodeGoal), seconds);
+  };
+  function resetView() { takeover(); app.frameAssembly(0.8); }
+
+  /* Independent worlds share the stage. Skip the fade in still mode. */
   function worldOf(s) { return s.set === 'micro' ? 'micro' : s.set === 'stellarator' ? 'stellarator' : 'machine'; }
   function applyWorld(s, instant) {
     var world = worldOf(s), micro = world === 'micro', stell = world === 'stellarator', changed = world !== app.world;
+    // A rapid new selection supersedes any earlier queued world swap.
+    app.fadeThen = null;
+    app.fadeDir = 0;
+    app.engine.fade = 1;
+    app.engine.invalidate();
     var swap = function () {
       app.world = world;
       app.micro.group.visible = micro;
       app.stell.group.visible = stell;
       app.tokamak.group.visible = app.effects.group.visible = app.plant.group.visible = world === 'machine';
-      app.engine.params.bloom = micro ? 0.7 : 0.9;
       app.engine.params.vignette = micro ? 0.75 : 0.55;
-      app.engine.flyTo(s.shot, 0);
       configure();
+      app.engine.flyTo(shotFor(s), 0);
     };
     var configure = function () {
+      app.engine.params.bloom = micro ? 0.62 : s.cut === 'targets' ? 0.35 : s.plant ? 0.47 : 0.72;
       if (micro) {
         app.micro.setPlay(s.micro.play, { fuseChance: s.micro.fuseChance == null ? 1 : s.micro.fuseChance, hot: s.micro.hot, restart: true });
-        if (!app.engine.clock.running) app.micro.t = 4.1;          // a paused stage still shows the outcome
+        if (!app.engine.clock.running) app.micro.t = 3.88;          // a paused stage still shows the outcome
       } else if (stell) {
         app.stell.configure(s.stell);
       } else {
@@ -138,16 +219,63 @@
           app.pulseT = app.engine.clock.running ? s.pulse[0] : s.pulse[1];
           app.effects.set(C.pulse(app.pulseT).fx);
         } else app.effects.set(s.fx || {});
+        app.plant.person.visible = (s.labels || []).some(function (item) { return item.id === 'person'; });
         app.plant.show(s.plant || {});
         app.plant.emphasise(s.pipes || null);
       }
       if (s.labels === 'micro') app.engine.setLabels(app.micro.labels()); else setLabels(s.labels);
-      app.engine.autoRotate = s.spin == null ? 0.03 : s.spin;
+      app.engine.autoRotate = s.plant ? 0 : (s.spin == null ? 0.03 : s.spin);
       app.engine.pickEnabled = !!(s.panel && s.panel.type === 'anatomy');
     };
-    if (changed && !instant && app.engine.ok) { app.engine.setLabels([]); app.fadeThen = swap; app.fadeDir = -1; }
+    if (changed && !instant && app.engine.ok && app.engine.clock.running && !app.engine.motion.matches) { app.engine.setLabels([]); app.fadeThen = swap; app.fadeDir = -1; }
     else if (changed) swap();
-    else { app.engine.flyTo(s.shot, instant ? 0 : 2.4); configure(); }
+    else { configure(); app.engine.flyTo(shotFor(s), instant ? 0 : 1.4); }
+  }
+
+  var ROUTES = {
+    hot: '包层出口 → 蒸汽发生器',
+    cold: '蒸汽发生器 → 包层入口',
+    steam: '蒸汽发生器 → 汽轮机 → 凝汽器',
+    feed: '凝汽器 → 给水管路 → 蒸汽发生器',
+    cooling: '冷却塔 ↔ 凝汽器，独立于蒸汽回路',
+    power: '发电机 → 变压器 → 电网，部分电力返回厂内',
+    d: '氘气储罐或分离系统 → 储存与配送',
+    t: '包层 → 氚提取 → 同位素分离 → 储存与配送',
+    dt: '配送 → 加料 → 装置 → 排气处理 → 同位素分离',
+    he: '排气处理 → 氦气排放系统'
+  };
+  function showRoute(kind) {
+    if (!app.scene.plant) return;
+    takeover();
+    app.route = !kind || kind === app.route ? null : kind;
+    var pipes = app.plant.pipes;
+    var active = app.route ? Object.keys(pipes).filter(function (name) {
+      return pipes[name].kind === app.route;
+    }) : app.scene.pipes;
+    app.plant.emphasise(active || null);
+    $('caption').textContent = app.route ? ROUTES[app.route] : app.scene.cap;
+    $('legend').querySelectorAll('button').forEach(function (el) {
+      el.setAttribute('aria-pressed', String(el.dataset.route === (app.route || '')));
+    });
+  }
+  function drawLegend(s) {
+    var legend = $('legend');
+    legend.replaceChildren();
+    app.route = null;
+    function routeButton(kind, name) {
+      var b = ui.h('button', '', name);
+      b.type = 'button';
+      b.dataset.route = kind;
+      b.setAttribute('aria-pressed', String(!kind));
+      b.addEventListener('click', function () { showRoute(kind); });
+      legend.appendChild(b);
+    }
+    if (s.plant) routeButton('', '本幕默认');
+    (s.legend || []).forEach(function (k) {
+      var L = LEGEND[k], html = '<i class="' + (L[2] ? 'bar' : '') + '" style="--k:' + L[1] + '"></i>' + L[0];
+      if (s.plant) routeButton(k.replace(/Pipe$/, ''), html);
+      else legend.appendChild(ui.h('span', '', html));
+    });
   }
 
   /* ---------- panel ---------- */
@@ -161,17 +289,17 @@
     $('hudKicker').textContent = chapter ? chapter.n + ' / ' + chapter.en : 'ITER · TOKAMAK';
     $('hudTitle').textContent = chapter ? s.title : '';
     $('caption').textContent = s.cap || '';
-    $('legend').innerHTML = (s.legend || []).map(function (k) {
-      var L = LEGEND[k]; return '<span><i class="' + (L[2] ? 'bar' : '') + '" style="--k:' + L[1] + '"></i>' + L[0] + '</span>';
-    }).join('');
-    $('modelBadge').textContent = s.set === 'micro' ? '比喻式动画 · 非物理仿真' : s.set === 'stellarator' ? '示意几何 · 非真实线圈' : '教学示意 · 非工程仿真';
+    $('microSteps').hidden = s.set !== 'micro';
+    markStill(null);
+    drawLegend(s);
+    $('modelBadge').textContent = s.plant && s.plant.power ? '概念电站 · ITER 不发电' : s.set === 'micro' ? '比喻式动画 · 非物理仿真' : s.set === 'stellarator' ? '示意几何 · 非真实线圈' : '教学示意 · 非工程仿真';
     if (app.instrument && app.instrument.dispose) app.instrument.dispose();
     var mount = $('inst'); mount.innerHTML = ''; mount.scrollTop = 0;
     app.part = null;
     var type = s.panel && s.panel.type;
     app.instrument = (type === 'toc' ? toc : FL.instruments[type])(mount, app, s.panel || {}) || null;
     if (s.panel && s.panel.part) app.selectPart(s.panel.part, false);
-    $('panel').querySelector('.scene-head').scrollTop = 0;
+    $('panel').scrollTop = 0;
   }
   function toc(mount) {
     var list = ui.h('div', 'toc');
@@ -203,9 +331,10 @@
       var c = C.CHAPTERS[i], done = c.scenes.filter(function (k) { return app.seen[C.SCENES[k].id]; }).length;
       if (i === ch) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
       b.querySelector('i').style.width = (done / c.scenes.length * 100) + '%';
-      if (i === ch && b.scrollIntoView && b.parentElement.scrollWidth > b.parentElement.clientWidth) b.parentElement.scrollTo({ left: b.offsetLeft - 40, behavior: 'smooth' });
+      if (i === ch && b.scrollIntoView && b.parentElement.scrollWidth > b.parentElement.clientWidth) b.parentElement.scrollTo({ left: b.offsetLeft - 40, behavior: FL.reducedMotion() ? 'auto' : 'smooth' });
     });
-    var dots = $('sceneDots'); dots.innerHTML = '';
+    var dots = $('sceneDots'), restoreFocus = dots.contains(document.activeElement);
+    dots.replaceChildren();
     if (ch != null && ch >= 0) C.CHAPTERS[ch].scenes.forEach(function (k, n) {
       var sc = C.SCENES[k], d = ui.h('button', app.seen[sc.id] ? 'seen' : '');
       d.type = 'button'; d.setAttribute('role', 'tab'); d.setAttribute('aria-selected', String(k === app.index));
@@ -213,13 +342,14 @@
       d.addEventListener('click', function () { goScene(k, true); });
       dots.appendChild(d);
     });
+    if (restoreFocus) dots.querySelector('[aria-selected=true]')?.focus({preventScroll: true});
     $('prevScene').disabled = app.index <= 0;
     $('nextScene').disabled = app.index >= C.SCENES.length - 1;
   }
   function goScene(which, manual, instant) {
     var idx = typeof which === 'string' ? C.SCENES.findIndex(function (s) { return s.id === which; }) : which;
     if (idx < 0 || idx >= C.SCENES.length) return;
-    if (!app.started) dismissIntro();
+    if (!app.started) { dismissIntro(); instant = true; }
     if (manual && app.playing) setPlaying(false);
     app.index = idx; app.scene = C.SCENES[idx]; app.elapsed = 0;
     app.seen[app.scene.id] = 1;
@@ -247,11 +377,26 @@
     if (on && !app.engine.clock.running) setMotion(true);
   }
   /* any manual input hands control back to the user */
-  function takeover() { if (app.playing) setPlaying(false, '已暂停 · 你在操作'); }
+  function takeover() { app.engine.invalidate(); if (app.playing) setPlaying(false, '已暂停 · 你在操作'); }
   app.takeover = takeover;
 
+  function markStill(button) {
+    $('microSteps').querySelectorAll('button').forEach(function (el) {
+      el.setAttribute('aria-pressed', String(el === button));
+    });
+  }
   function setMotion(on) {
+    if (on) markStill(null);
     app.engine.clock.running = on;
+    if (!on) {
+      if (app.fadeThen) app.fadeThen();
+      app.fadeThen = null;
+      app.fadeDir = 0;
+      app.engine.fade = 1;
+      if (app.engine.tween) app.engine.view = app.engine.tween.to;
+      app.engine.tween = null;
+    }
+    app.engine.invalidate();
     var b = $('btnMotion');
     b.setAttribute('aria-pressed', String(on));
     b.querySelector('span[aria-hidden]').textContent = on ? '❙❙' : '▶';
@@ -284,6 +429,7 @@
     app.started = true;
     $('intro').classList.add('gone');
     $('stage').classList.remove('intro-on');
+    app.engine.resize();
   }
 
   /* ---------- static sections ---------- */
@@ -319,13 +465,43 @@
       if (!app.playing && app.index >= C.SCENES.length - 1 && app.elapsed >= sceneDuration(app.scene)) goScene(0, false);
       setPlaying(!app.playing);
     });
+    $('microSteps').addEventListener('click', function (event) {
+      var button = event.target.closest('button[data-at]');
+      if (!button) return;
+      setMotion(false);
+      app.micro.t = Number(button.dataset.at);
+      markStill(button);
+    });
     $('dirSpeed').addEventListener('change', function (e) { app.speed = +e.target.value; });
     $('btnMotion').addEventListener('click', function () { setMotion(!app.engine.clock.running); });
-    $('btnReset').addEventListener('click', function () { app.engine.flyTo(app.scene.shot, 1.2); });
+    $('btnReset').addEventListener('click', resetView);
+    $('btnLabels').addEventListener('click', function () {
+      var layer = app.engine.labelLayer;
+      layer.hidden = !layer.hidden;
+      this.setAttribute('aria-pressed', String(!layer.hidden));
+      app.engine.invalidate();
+    });
+    var expand = $('btnExpand');
+    expand.addEventListener('click', function () {
+      var on = $('stage').classList.toggle('expanded');
+      document.body.classList.toggle('fusion-expanded', on);
+      this.setAttribute('aria-pressed', String(on));
+      this.title = on ? '收起实验台' : '放大实验台';
+      this.setAttribute('aria-label', this.title);
+      document.querySelectorAll('.lab-bar, main > :not(.lab), #chapterNav, #panel, .transport, .lab-directory, .site-foot, .to-top, .skip')
+        .forEach(function (el) { el.inert = on; });
+      this.focus({preventScroll:true});
+      app.engine.resize();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('stage').classList.contains('expanded')) expand.click();
+    });
+    $('inst').addEventListener('input', function () { app.engine.invalidate(); });
+    $('inst').addEventListener('click', function () { app.engine.invalidate(); });
     $('btnZoomIn').addEventListener('click', function () { app.engine.zoom(0.82); });
     $('btnZoomOut').addEventListener('click', function () { app.engine.zoom(1.22); });
-    $('startTour').addEventListener('click', function () { goScene(0, false); setPlaying(true); });
-    $('startFree').addEventListener('click', function () { goScene('c1', true); });
+    $('startTour').addEventListener('click', function () { setPlaying(true); goScene(0, false); $('btnMotion').focus({preventScroll:true}); });
+    $('startFree').addEventListener('click', function () { goScene('c1', true); $('view').focus({preventScroll:true}); });
     document.addEventListener('keydown', function (e) {
       if (e.target !== document.body || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === 'ArrowRight') goScene(Math.max(0, app.index + 1), true);

@@ -34,7 +34,7 @@
     '  vec3 c = texture2D(tScene, vUv).rgb;',
     '  vec3 b = texture2D(tB0, vUv).rgb * 0.42 + texture2D(tB1, vUv).rgb * 0.30 + texture2D(tB2, vUv).rgb * 0.18 + texture2D(tB3, vUv).rgb * 0.10;',
     '  c += b * uBloom;',
-    '  vec2 q = vUv - 0.5; c *= mix(1.0, smoothstep(0.92, 0.18, dot(q, q) * 1.9), uVignette);',
+    '  vec2 q = vUv - 0.5; c *= mix(1.0, (1.0 - smoothstep(0.18, 0.92, dot(q, q) * 1.9)), uVignette);',
     '  c = aces(c * uExposure);',
     '  c = pow(c, vec3(1.0 / 2.2));',
     '  c += (hash(vUv * 917.0 + uTime) - 0.5) / 255.0;',
@@ -55,7 +55,10 @@
     this.ok = false;
     this.listeners = {};
     try {
-      this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+      var opts = { antialias: false, alpha: false, powerPreference: 'high-performance' };
+      var gl = canvas.getContext('webgl2', opts) || canvas.getContext('webgl', opts);
+      if (!gl) throw new Error('WebGL unavailable');
+      this.renderer = new THREE.WebGLRenderer(Object.assign({ canvas: canvas, context: gl }, opts));
       this.ok = true;
     } catch (e) { this.error = e; }          // no WebGL: the page keeps working without the 3D view
     var r = this.renderer;
@@ -91,16 +94,33 @@
 
     /* --- orbit state --- */
     this.view = { target: new THREE.Vector3(0, 0, 0), az: 0.6, pol: 1.2, dist: 60, fov: 38 };
-    this.goal = { target: new THREE.Vector3(0, 0, 0), az: 0.6, pol: 1.2, dist: 60, fov: 38 };
     this.limits = { minDist: 2, maxDist: 400, minPol: 0.12, maxPol: 1.62 };
     this.tween = null;
     this.autoRotate = 0;           // rad/s, applied while nobody is dragging
     this.dragging = false;
-    this.lastInteract = -1e9;
     this.labels = [];
     this.labelLayer = document.createElement('div');
     this.labelLayer.className = 'label-layer';
-    if (hud) hud.appendChild(this.labelLayer);
+    canvas.parentElement.appendChild(this.labelLayer);
+    this.dirty = true;
+    this.userView = false;
+    this.motion = globalThis.matchMedia('(prefers-reduced-motion: reduce)');
+    this.motion.addEventListener('change', function (e) {
+      if (e.matches) self.emit('reduce');
+      self.dirty = true;
+    });
+    canvas.addEventListener('webglcontextlost', function (event) {
+      event.preventDefault();
+      self.lost = true;
+      self.emit('lost', true);
+    });
+    canvas.addEventListener('webglcontextrestored', function () {
+      self.lost = false;
+      self.w = 0;
+      self.buildEnvironment();
+      self.resize();
+      self.emit('lost', false);
+    });
     this.pickables = [];
     this._bindPointer();
 
@@ -117,6 +137,7 @@
     requestAnimationFrame(this._frame);
   }
 
+  Engine.prototype.invalidate = function () { this.dirty = true; };
   Engine.prototype.on = function (name, fn) { (this.listeners[name] = this.listeners[name] || []).push(fn); };
   Engine.prototype.emit = function (name, arg) { (this.listeners[name] || []).forEach(function (fn) { fn(arg); }); };
 
@@ -139,6 +160,8 @@
     panel(0xff72d8, 2.4, 10, 10, [6, -30, 30]);    // plasma-coloured bounce
     var pm = new THREE.PMREMGenerator(this.renderer);
     var rt = pm.fromScene(env, 0.03);
+    if (this.environment) this.environment.dispose();
+    this.environment = rt;
     this.scene.environment = rt.texture;
     pm.dispose();
     env.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
@@ -146,17 +169,19 @@
 
   /* ---------- sizing ---------- */
   Engine.prototype.resize = function () {
-    if (!this.ok) return;
     var box = this.canvas.parentElement.getBoundingClientRect();
     var w = Math.max(2, Math.round(box.width)), h = Math.max(2, Math.round(box.height));
     var dpr = Math.min(globalThis.devicePixelRatio || 1, 2) * this.quality;
     if (w * h * dpr * dpr > 5.2e6) dpr = Math.sqrt(5.2e6 / (w * h));
     if (this.w === w && this.h === h && this.dpr === dpr) return;
     this.w = w; this.h = h; this.dpr = dpr;
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.dirty = true;
+    if (this.shot && !this.userView) this.flyTo(this.shot, 0);
+    if (!this.ok || this.lost) return;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
     var pw = Math.round(w * dpr), ph = Math.round(h * dpr), self = this;
     if (this.targets) { this.targets.scene.dispose(); this.targets.blur.forEach(function (p) { p[0].dispose(); p[1].dispose(); }); }
     var type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
@@ -185,20 +210,45 @@
     this.camera.far = Math.max(600, v.dist * 12);
     this.camera.updateProjectionMatrix();
   };
-  /* shot: { t:[x,y,z], az:deg, pol:deg, d, fov } */
-  Engine.prototype.flyTo = function (shot, seconds) {
-    var from = { target: this.view.target.clone(), az: this.view.az, pol: this.view.pol, dist: this.view.dist, fov: this.view.fov };
+  // For overviews, fit the projected subject, including the depth of each
+  // point. Close-up shots keep their authored target and focal length.
+  function framedView(shot, aspect) {
     var to = {
-      target: new THREE.Vector3(shot.t[0], shot.t[1], shot.t[2]),
+      target: new THREE.Vector3().fromArray(shot.t),
       az: shot.az * Math.PI / 180, pol: shot.pol * Math.PI / 180, dist: shot.d, fov: shot.fov || 38
     };
-    /* phone-shaped viewports need more distance to keep the subject in frame */
-    var aspect = this.w / this.h;
-    if (aspect < 1.25) to.dist *= Math.min(1.9, 1 + (1.25 - aspect) * 0.95);
+    if (!shot.bounds || !shot.bounds.length) {
+      to.dist *= Math.max(1, (shot.minAspect || 1.24) / aspect);
+      return to;
+    }
+    var ca = Math.cos(to.az), sa = Math.sin(to.az), cp = Math.cos(to.pol), sp = Math.sin(to.pol);
+    var eye = new THREE.Vector3(sp * sa, cp, sp * ca);
+    var right = new THREE.Vector3(ca, 0, -sa), up = new THREE.Vector3().crossVectors(eye, right);
+    var sy = Math.tan(to.fov * Math.PI / 360) * (shot.fill || 0.89), sx = sy * aspect;
+    var left = Infinity, bottom = Infinity, far = Infinity, top = -Infinity, edge = -Infinity, near = -Infinity;
+    shot.bounds.forEach(function (p) {
+      var x = right.dot(p), y = up.dot(p), z = eye.dot(p);
+      left = Math.min(left, x - sx * z); edge = Math.max(edge, x + sx * z);
+      bottom = Math.min(bottom, y - sy * z); top = Math.max(top, y + sy * z);
+      far = Math.min(far, z); near = Math.max(near, z);
+    });
+    var depth = (near + far) / 2;
+    to.target.copy(right).multiplyScalar((left + edge) / 2).addScaledVector(up, (bottom + top) / 2).addScaledVector(eye, depth);
+    to.dist = Math.max((edge - left) / (2 * sx), (top - bottom) / (2 * sy), near + 1) - depth;
+    return to;
+  }
+  FL.framedView = framedView;
+  Engine.prototype.flyTo = function (shot, seconds) {
+    this.dirty = true;
+    this.userView = false;
+    this.shot = shot;
+    this.orbitTime = 0;
+    var from = { target: this.view.target.clone(), az: this.view.az, pol: this.view.pol, dist: this.view.dist, fov: this.view.fov };
+    var to = framedView(shot, this.w / this.h);
     var d = to.az - from.az;
     d = ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
     to.az = from.az + d;
-    var dur = reducedMotion() ? 0 : (seconds == null ? 2.2 : seconds);
+    var dur = this.motion.matches || !this.clock.running ? 0 : (seconds == null ? 2.2 : seconds);
     if (dur <= 0) { this.view = to; this.tween = null; return; }
     this.tween = { from: from, to: to, t: 0, dur: dur };
   };
@@ -216,8 +266,10 @@
       v.dist = lerp(tw.from.dist, tw.to.dist, k) * (1 + bulge);
       v.fov = lerp(tw.from.fov, tw.to.fov, k);
       if (tw.t >= 1) this.tween = null;
-    } else if (!this.dragging && this.autoRotate && !reducedMotion() && this.clock.running) {
-      v.az += this.autoRotate * dt;
+    } else if (!this.dragging && !this.userView && this.autoRotate && !this.motion.matches && this.clock.running) {
+      // Keep the cutaway facing the reader, including during a long lesson.
+      this.orbitTime += dt;
+      v.az = this.shot.az * Math.PI / 180 + Math.sin(this.orbitTime * 0.22) * this.autoRotate / 0.22;
     }
     this._applyView();
   };
@@ -227,7 +279,7 @@
     var L = this.limits;
     var userMove = function () {
       self.tween = null;
-      self.lastInteract = performance.now();
+      self.userView = self.dirty = true;
       self.emit('interact');
     };
     c.addEventListener('pointerdown', function (e) {
@@ -243,6 +295,7 @@
       if (!pts[e.pointerId]) { self._hover(e); return; }
       var ids = Object.keys(pts), v = self.view;
       if (ids.length >= 2) {
+        moved = 6;
         pts[e.pointerId] = { x: e.clientX, y: e.clientY };
         var d = Math.hypot(pts[ids[0]].x - pts[ids[1]].x, pts[ids[0]].y - pts[ids[1]].y);
         if (pinch > 0 && d > 0) { v.dist = Math.min(L.maxDist, Math.max(L.minDist, v.dist * pinch / d)); userMove(); }
@@ -267,7 +320,9 @@
     var up = function (e) {
       if (pts[e.pointerId] && moved < 5 && performance.now() - downAt < 450 && e.type === 'pointerup') self._pick(e);
       delete pts[e.pointerId];
-      if (!Object.keys(pts).length) self.dragging = false;
+      var remaining = Object.keys(pts);
+      if (!remaining.length) self.dragging = false;
+      else last = Object.assign({button: 0}, pts[remaining[0]]);
       pinch = 0;
     };
     c.addEventListener('pointerup', up);
@@ -281,6 +336,8 @@
     }, { passive: false });
     c.addEventListener('pointerleave', function () { if (document.activeElement === c && !self.dragging) c.blur(); self._setHover(null); });
     c.addEventListener('keydown', function (e) {
+      if (e.metaKey || e.altKey || e.ctrlKey) return;
+      if (e.key === 'Home') { e.preventDefault(); self.emit('reset'); return; }
       var v = self.view, hit = true;
       if (e.key === 'ArrowLeft') v.az -= 0.09;
       else if (e.key === 'ArrowRight') v.az += 0.09;
@@ -296,7 +353,7 @@
     var L = this.limits;
     this.view.dist = Math.min(L.maxDist, Math.max(L.minDist, this.view.dist * factor));
     this.tween = null;
-    this.lastInteract = performance.now();
+    this.userView = this.dirty = true;
     this.emit('interact');
   };
 
@@ -331,6 +388,7 @@
   /* ---------- labels ---------- */
   /* items: [{ id, text, sub, at: THREE.Vector3 | function, tone }] */
   Engine.prototype.setLabels = function (items) {
+    this.dirty = true;
     var self = this, keep = {};
     (items || []).forEach(function (it) {
       keep[it.id] = true;
@@ -338,11 +396,11 @@
       if (!cur) {
         var el = document.createElement('div');
         el.className = 'tag3d';
-        el.innerHTML = '<i></i><span><b></b><small></small></span>';
+        el.innerHTML = '<i></i><em></em><span><b></b><small></small></span>';
         self.labelLayer.appendChild(el);
-        cur = { id: it.id, el: el, shown: false };
+        cur = { id: it.id, el: el, box: el.querySelector('span'), lead: el.querySelector('em') };
         self.labels.push(cur);
-        requestAnimationFrame(function () { el.classList.add('in'); });
+        requestAnimationFrame(function () { if (!cur.dead) el.classList.add('in'); });
       }
       cur.at = it.at; cur.dead = false;
       cur.el.dataset.tone = it.tone || '';
@@ -353,38 +411,82 @@
     });
     this.labels = this.labels.filter(function (l) {
       if (keep[l.id]) return true;
+      l.dead = true;
       l.el.classList.remove('in');
+      if (self.motion.matches || !self.clock.running) { l.el.remove(); return false; }
       setTimeout(function () { if (l.el.parentNode) l.el.parentNode.removeChild(l.el); }, 320);
       return false;
     });
   };
+  // Wide stages reserve the outer columns for callouts. Narrow stages
+  // pack them above and below the object. The small dot stays on the part.
   Engine.prototype._updateLabels = function () {
-    var v = new THREE.Vector3(), w = this.w, h = this.h;
-    for (var i = 0; i < this.labels.length; i++) {
-      var l = this.labels[i];
+    if (!this.labels.length || this.labelLayer.hidden) return;
+    var v = new THREE.Vector3(), w = this.w, h = this.h, sides = w > 580 && w / h > 1.28;
+    var camera = this.camera;
+    var items = [], axis = sides ? 'y' : 'x', split = sides ? 'x' : 'y';
+    var edge = sides ? h : w, limit = sides ? w : h;
+    this.labels.forEach(function (l) {
       var p = typeof l.at === 'function' ? l.at() : l.at;
-      if (!p) { l.el.style.visibility = 'hidden'; continue; }
-      v.copy(p).project(this.camera);
-      var on = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.02 && Math.abs(v.y) < 1.02;
+      if (p) v.copy(p).project(camera);
+      var on = p && Math.abs(v.z) < 1 && Math.abs(v.x) < 0.992 && Math.abs(v.y) < 0.992;
       l.el.style.visibility = on ? 'visible' : 'hidden';
-      if (on) l.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * w).toFixed(1) + 'px,' + ((-v.y * 0.5 + 0.5) * h).toFixed(1) + 'px)';
-    }
+      if (!on) return;
+      l.x = (v.x + 1) * 0.5 * w;
+      l.y = (1 - v.y) * 0.5 * h;
+      items.push(l);
+    });
+    if (!items.length) return;
+    items.sort(function (a, b) { return a[split] - b[split]; });
+    var divider = items.filter(function (l) { return l[split] < limit / 2; }).length;
+    var maxCount = Math.ceil(items.length / 2);
+    if (items.length > 1) divider = Math.max(items.length - maxCount, Math.min(maxCount, divider));
+    [items.slice(0,divider), items.slice(divider)].forEach(function (row, second) {
+      if (!row.length) return;
+      row.sort(function (a,b) { return a[axis] - b[axis]; });
+      var start = 9, gap = 6;
+      var maxWidth = Math.floor(sides ? Math.min(w * 0.25, 200) : (edge - 18 - (row.length - 1) * gap) / row.length);
+      row.forEach(function (l) { l.box.style.maxWidth = maxWidth + 'px'; });
+      row.forEach(function (l) {
+        l.width = l.box.offsetWidth; l.height = l.box.offsetHeight;
+        l.size = sides ? l.height : l.width;
+        l.pos = Math.max(start, l[axis] - l.size / 2);
+        start = l.pos + l.size + gap;
+      });
+      var end = edge - 9;
+      for (var i = row.length - 1; i >= 0; i--) {
+        var l = row[i], pos = Math.min(l.pos, end - l.size);
+        end = pos - gap;
+        var x = sides ? (second ? w - l.width - 13 : 13) : pos;
+        var y = sides ? pos : (second ? h - l.height - 9 : 9);
+        // End the leader at the near edge of the caption, never over its text.
+        var dx = x - l.x, dy = y - l.y;
+        var vx = dx + (sides ? (second ? 0 : l.width) : l.width / 2);
+        var vy = dy + (sides ? l.height / 2 : (second ? 0 : l.height));
+        l.el.style.transform = 'translate(' + l.x.toFixed(2) + 'px,' + l.y.toFixed(2) + 'px)';
+        l.box.style.transform = 'translate(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px)';
+        l.lead.style.transform = 'rotate(' + Math.atan2(vy,vx) + 'rad) scaleX(' + Math.hypot(vx,vy) + ')';
+      }
+    });
   };
 
   /* ---------- frame loop ---------- */
   Engine.prototype.addUpdater = function (fn) { this.updaters.push(fn); };
   Engine.prototype._frame = function (now) {
     requestAnimationFrame(this._frame);
-    if (!this.ok) return;
     var raw = Math.min(0.1, (now - (this.clock.last || now)) / 1000);
     this.clock.last = now;
-    if (!this.visible || document.hidden) return;
+    if (!this.visible || document.hidden || this.lost) return;
+    if (!this.dirty && !this.clock.running && !this.tween) return;
+    this.dirty = false;
     var dt = this.clock.running ? raw * this.clock.speed : 0;
     this.clock.time += dt;
     this._updateCamera(raw);
     for (var i = 0; i < this.updaters.length; i++) this.updaters[i](this.clock.time, dt, raw);
+    if (!this.ok) return;
     this.render();
     this._updateLabels();
+    if (!this.clock.running) return;
     /* adaptive resolution: shed pixels if the device cannot hold ~30 fps */
     this.frameMs = this.frameMs * 0.92 + raw * 1000 * 0.08;
     if (this.frameMs > 34 && raw < 0.09) { if (++this.slowFrames > 50 && this.quality > 0.55) { this.quality *= 0.82; this.slowFrames = 0; this.resize(); } }

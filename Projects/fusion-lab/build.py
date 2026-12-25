@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 SCRIPTS = [
     "vendor/three.min.js",
+    "../../assets/model-geometry.js",
     "src/core.js",
     "src/reference.js",
     "src/geometry.js",
@@ -20,6 +21,7 @@ SCRIPTS = [
     "src/tokamak.js",
     "src/effects.js",
     "src/stellarator.js",
+    "src/plant-detail.js",
     "src/plant.js",
     "src/micro.js",
     "src/content.js",

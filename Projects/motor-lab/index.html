@@ -206,7 +206,7 @@ button.to-top:hover{border-color:var(--cyan);color:var(--cyan)}
 @media(max-width:340px){.lab-bar .lab-brand>span{font-size:12px}}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}
 }
 
 .gl-labels,.gl-labels svg{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;overflow:hidden}
@@ -1179,30 +1179,7 @@ class MotorScene {
       l.position.set(...p);
       this.scene.add(l);
     });
-    const ec = document.createElement('canvas');
-    ec.width = 1024;
-    ec.height = 512;
-    const e = ec.getContext('2d');
-    const gr = e.createLinearGradient(0, 0, 0, 512);
-    gr.addColorStop(0, '#899aa4');
-    gr.addColorStop(0.47, '#2e3c48');
-    gr.addColorStop(0.55, '#111923');
-    gr.addColorStop(1, '#354858');
-    e.fillStyle = gr;
-    e.fillRect(0, 0, 1024, 512);
-    e.fillStyle = '#c5d7dd';
-    e.fillRect(140, 60, 230, 160);
-    e.fillStyle = '#f6e4cc';
-    e.fillRect(670, 110, 140, 130);
-    e.fillStyle = '#b8dfee';
-    e.fillRect(470, 130, 30, 180);
-    const env = new THREE.CanvasTexture(ec);
-    env.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    this.envTarget = pm.fromEquirectangular(env);
-    this.scene.environment = this.envTarget.texture;
-    env.dispose();
-    pm.dispose();
+    this.buildEnvironment();
     this.createMaterials();
     const grid = new THREE.GridHelper(24, 40, 0x345261, 0x243d4a);
     grid.position.y = -2.12;
@@ -1250,9 +1227,37 @@ class MotorScene {
       this.status.hidden = true;
       this.labelRoot.hidden = false;
       this.lost = false;
+      this.buildEnvironment();
       this.stillFrame = null;
       this.resize();
     });
+  }
+  buildEnvironment() {
+    this.envTarget?.dispose();
+    const ec = document.createElement('canvas');
+    ec.width = 1024;
+    ec.height = 512;
+    const e = ec.getContext('2d');
+    const gr = e.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0, '#899aa4');
+    gr.addColorStop(0.47, '#2e3c48');
+    gr.addColorStop(0.55, '#111923');
+    gr.addColorStop(1, '#354858');
+    e.fillStyle = gr;
+    e.fillRect(0, 0, 1024, 512);
+    e.fillStyle = '#c5d7dd';
+    e.fillRect(140, 60, 230, 160);
+    e.fillStyle = '#f6e4cc';
+    e.fillRect(670, 110, 140, 130);
+    e.fillStyle = '#b8dfee';
+    e.fillRect(470, 130, 30, 180);
+    const env = new THREE.CanvasTexture(ec);
+    env.mapping = THREE.EquirectangularReflectionMapping;
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    this.envTarget = pm.fromEquirectangular(env);
+    this.scene.environment = this.envTarget.texture;
+    env.dispose();
+    pm.dispose();
   }
   createMaterials() {
     this.materials = {};

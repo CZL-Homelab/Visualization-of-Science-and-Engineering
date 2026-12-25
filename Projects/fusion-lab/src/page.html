@@ -24,19 +24,28 @@
 
     <div class="lab-grid">
       <div class="stage" id="stage">
-        <canvas id="view" tabindex="0" aria-label="可拖拽旋转的三维模型。方向键旋转，加减键缩放。"></canvas>
+        <div id="viewport" class="viewport">
+          <canvas id="view" tabindex="0" aria-label="可拖拽旋转的三维模型。方向键旋转，加减键缩放，Home 复位。"></canvas>
+          <div class="intro-hint">ITER · 剖切模型　/　拖动旋转</div>
+        </div>
         <div class="hud" id="hud">
           <div class="hud-head">
             <span class="hud-kicker" id="hudKicker">ITER · TOKAMAK</span>
             <span class="hud-title" id="hudTitle"></span>
           </div>
           <div class="hud-tools" role="group" aria-label="视图控制">
-            <button type="button" id="btnMotion" aria-pressed="true" title="暂停或恢复全部动效"><span aria-hidden="true">❙❙</span><span class="t">动效</span></button>
-            <button type="button" id="btnReset" title="回到本幕的预设视角"><span aria-hidden="true">⟲</span><span class="t">视角</span></button>
+            <button type="button" id="btnMotion" aria-label="三维动效" aria-pressed="true" title="暂停或恢复全部动效"><span aria-hidden="true">❙❙</span><span class="t">动效</span></button>
+            <button type="button" id="btnLabels" title="显示或隐藏部件标注" aria-label="部件标注" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="4" cy="15" r="2"/><path d="m5.5 13.5 5-5M8 3h10v6H8z"/></svg><span class="t">标注</span></button>
+            <button type="button" id="btnReset" aria-label="复位视角" title="回到本幕的预设视角"><span aria-hidden="true">⟲</span><span class="t">视角</span></button>
             <button type="button" id="btnZoomIn" aria-label="放大" title="放大">＋</button>
             <button type="button" id="btnZoomOut" aria-label="缩小" title="缩小">−</button>
+            <button type="button" id="btnExpand" aria-label="放大实验台" title="放大实验台" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button>
           </div>
           <div class="hud-foot">
+            <div class="micro-steps" id="microSteps" role="group" aria-label="定格反应过程" hidden>
+              <span>定格观察</span><button type="button" data-at="1.05">靠近前</button>
+              <button type="button" data-at="3.08">相遇时</button><button type="button" data-at="4.25">分开后</button>
+            </div>
             <div class="legend" id="legend" aria-label="图例"></div>
             <p class="caption" id="caption" aria-live="polite"></p>
             <span class="model-badge" id="modelBadge">教学示意 · 非工程仿真</span>
@@ -44,24 +53,23 @@
         </div>
 
         <div class="intro" id="intro">
-          <p class="eyebrow">ITER · DEUTERIUM–TRITIUM FUSION / 7 CHAPTERS</p>
-          <h1>把一颗恒星，<br>关进磁场里。</h1>
-          <p class="lede">一台 23 000 吨的机器，要把不到一克的氢同位素加热到 1.5 亿度并托在真空里烧上几百秒。从一次氘氚反应开始，逐层拆开 ITER，再顺着燃料和能量，走到一座真正能发电的聚变电站。</p>
+          <p class="eyebrow">FUSION ENGINEERING</p>
+          <h1>拆开一座<br><span>聚变反应堆。</span></h1>
+          <p class="lede">从氘氚反应开始，沿着磁力线拆解 ITER，追踪燃料和热量如何流动。最后，试算一座设想中的聚变电站能送出多少电。</p>
           <div class="intro-actions">
-            <button class="btn primary" id="startTour" type="button">▶ 开始讲解</button>
-            <button class="btn" id="startFree" type="button">直接拆开看</button>
+            <button class="btn primary" id="startTour" type="button">开始讲解　→</button>
+            <button class="btn" id="startFree" type="button">自由拆解</button>
           </div>
           <ul class="intro-facts">
-            <li><b>7</b><span>章</span></li>
+            <li><b>07</b><span>个章节</span></li>
             <li><b>42</b><span>幕讲解</span></li>
             <li><b>13</b><span>台可调仪器</span></li>
-            <li><b>0</b><span>联网依赖</span></li>
           </ul>
         </div>
 
-        <div class="fallback" id="fallback" hidden>
+        <div class="fallback" id="fallback" role="status" hidden>
           <b>这台设备没能启动 WebGL。</b>
-          <span>三维模型无法显示，但右侧的讲解与全部仪器仍然可用。可以换一个支持 WebGL 的浏览器，或在浏览器设置里打开硬件加速。</span>
+          <span>三维模型无法显示，但文字讲解与仪器仍可使用。可以换一个支持 WebGL 的浏览器，或在浏览器设置里打开硬件加速。</span>
         </div>
       </div>
 

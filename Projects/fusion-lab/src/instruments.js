@@ -383,7 +383,7 @@
       c[1].v.textContent = fmt(core.poloidalFieldEdge(s.ip, I0.a), 2) + ' T'; c[1].s.textContent = '环向场 ' + s.b.toFixed(1) + ' T';
       c[2].v.textContent = fmt(core.greenwaldDensity(s.ip, I0.a), 2) + ' ×10²⁰ m⁻³'; c[2].s.textContent = '电流越大，可承载密度越高';
       clearTimeout(pending);
-      pending = setTimeout(function () { app.effects.setQ(Math.max(1.05, Math.min(9, q)), false); }, user ? 60 : 0);
+      pending = setTimeout(function () { app.effects.setQ(Math.max(1.05, Math.min(9, q)), false); app.engine.invalidate(); }, user ? 60 : 0);
       if (user) app.takeover();
     };
     slider(m, { label: '等离子体电流 Ip', min: 5, max: 24, step: 0.5, value: s.ip, unit: 'MA', show: function (v) { return v.toFixed(1); } }, function (v, u) { s.ip = v; apply(u); });
@@ -402,7 +402,7 @@
       c[0].s.textContent = '磁力线绕大环 1 圈，绕小截面 ' + s.iota.toFixed(2) + ' 圈';
       c[1].v.textContent = 'q = 1/ι ≈ ' + (1 / s.iota).toFixed(2);
       clearTimeout(pending);
-      pending = setTimeout(function () { st.setIota(s.iota); }, user ? 60 : 0);
+      pending = setTimeout(function () { st.setIota(s.iota); app.engine.invalidate(); }, user ? 60 : 0);
       if (user) app.takeover();
     };
     slider(m, { label: '旋转变换 ι', min: 0.7, max: 1.3, step: 0.01, value: s.iota, show: function (v) { return v.toFixed(2); } }, function (v, u) { s.iota = v; apply(u); });
@@ -474,8 +474,10 @@
     m.appendChild(list);
     info = h('div', 'part-info'); m.appendChild(info);
     title(m, '拆解与剖切');
-    ex = slider(m, { label: '爆炸图', min: 0, max: 100, step: 1, value: Math.round(app.tokamak.explodeGoal * 100), unit: '%', show: function (v) { return v.toFixed(0); } }, function (v) { app.tokamak.setExplode(v / 100); app.takeover(); if (v > 5) app.engine.flyTo({ t: [0, 1.5, 0], az: app.engine.view.az * 57.2958, pol: 62, d: 54 + v * 0.42 }, 0.8); });
-    cutSeg = seg(m, '剖切方式', [['closed', '合上'], ['onion', '洋葱剖'], ['wide', '大开'], ['half', '半剖']], app.tokamak.cut, function (v) { app.tokamak.setCut(v); app.takeover(); });
+    ex = slider(m, { label: '爆炸图', min: 0, max: 100, step: 1, value: Math.round(app.tokamak.explodeGoal * 100), unit: '%', show: function (v) { return v.toFixed(0); } }, function (v) { app.tokamak.setExplode(v / 100); app.takeover(); app.frameAssembly(0.45); });
+    var cuts = [['closed', '合上'], ['onion', '分层剖'], ['wide', '大开'], ['half', '半剖']];
+    if (app.tokamak.cut === 'targets') cuts.unshift(['targets', '看靶板']);
+    cutSeg = seg(m, '剖切方式', cuts, app.tokamak.cut, function (v) { app.tokamak.setCut(v); app.takeover(); app.frameAssembly(0.45); });
     var refresh = function () {
       ids.forEach(function (id) { btn[id].setAttribute('aria-pressed', String(app.part === id)); });
       var d = parts[app.part];
@@ -764,9 +766,9 @@
   };
 
   I.plantLegend = function (m) {
-    title(m, '沿着管道读这张图');
+    title(m, '沿着管道读图', '点选模型下方图例，追踪单条路径');
     var list = h('div', 'flow-legend');
-    [['hot', '一回路热段', '包层出口 → 蒸汽发生器'], ['cold', '一回路冷段 / 给水', '回到包层与蒸汽发生器'], ['steam', '主蒸汽', '蒸汽发生器 → 汽轮机'], ['power', '电力', '发电机 → 变压器 → 电网 / 厂用电']].forEach(function (r) {
+    [['hot', '一回路热段', '包层出口 → 蒸汽发生器'], ['cold', '一回路冷段', '蒸汽发生器 → 包层'], ['steam', '蒸汽', '蒸汽发生器 → 汽轮机 → 凝汽器'], ['feed', '给水', '凝汽器 → 蒸汽发生器'], ['cooling', '冷却水', '冷却塔 ↔ 凝汽器'], ['power', '电力', '发电机 → 变压器 → 电网 / 厂用电']].forEach(function (r) {
       var row = h('div', 'fl-row'); row.innerHTML = '<i class="sw sw-' + r[0] + '"></i><b>' + r[1] + '</b><span>' + r[2] + '</span>'; list.appendChild(row);
     });
     m.appendChild(list);
