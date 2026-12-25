@@ -13,6 +13,8 @@ subprocess.run([sys.executable, str(ROOT / 'scripts/build_site.py')], check=True
 OUT = ROOT / '_site'
 projects = json.loads((ROOT / 'site/projects.json').read_text(encoding='utf-8'))
 slugs = {project['slug'] for project in projects}
+three_notices = {p.read_text(encoding='utf-8').strip()
+                 for p in (ROOT / 'Projects').glob('*/vendor/THREE-LICENSE.txt')}
 embedded_icon = 'data:image/svg+xml;base64,' + base64.b64encode((ROOT / 'assets/icon.svg').read_bytes()).decode('ascii')
 
 class Links(HTMLParser):
@@ -86,6 +88,8 @@ for page in OUT.rglob('*.html'):
         assert {'downloadPage', 'lab', 'labDirectoryTitle'} <= parser.ids, page
         assert embedded_icon in text, f'{page}: embedded logo is stale'
         assert f'data-lab="{page.parent.name}"' in text, f'{page}: wrong entrance identity'
+        if 'WebGLRenderer' in text:
+            assert any(notice and notice in text for notice in three_notices), f'{page}: missing Three.js license'
         # Every lab must list every registered lab once and mark only itself.
         destinations = [(page.parent / unquote(urlsplit(a['href']).path)).resolve()
                         for a in parser.directory]

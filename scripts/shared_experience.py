@@ -19,8 +19,17 @@ def asset(name):
     return (ROOT / 'assets' / name).read_text(encoding='utf-8')
 
 
+def inline_script(path: Path, attrs=''):
+    """Keep the full license beside the library in standalone HTML downloads."""
+    code = path.read_text(encoding='utf-8')
+    if path.name == 'three.min.js':
+        notice = path.with_name('THREE-LICENSE.txt').read_text(encoding='utf-8')
+        code = '/*!\n' + notice.rstrip() + '\n*/\n' + code
+    return f'<script{attrs}>\n' + code.replace('</script', '<\\/script') + '\n</script>'
+
+
 def script(name, attrs=''):
-    return f'<script{attrs}>\n' + asset(name).replace('</script', '<\\/script') + '\n</script>'
+    return inline_script(ROOT / 'assets' / name, attrs)
 
 
 def header_markup(cn, en, links, icon, catalog=False):

@@ -7,7 +7,7 @@ library only.
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from shared_experience import embed_experience
+from shared_experience import embed_experience, inline_script
 
 ROOT = Path(__file__).resolve().parent
 
@@ -41,10 +41,7 @@ def main() -> None:
     html = read(ROOT / "src/page.html")
     html = html.replace("/* LAB_STYLES */", read(ROOT / "src/lab.css"))
 
-    scripts = []
-    for name in SCRIPTS:
-        code = read(ROOT / name).replace("</script", "<\\/script")
-        scripts.append("<script>\n" + code + "\n</script>")
+    scripts = (inline_script(ROOT / name) for name in SCRIPTS)
     html = html.replace("<!-- LAB_SCRIPTS -->", "\n".join(scripts))
 
     html = embed_experience(html, 'fusion-lab')
